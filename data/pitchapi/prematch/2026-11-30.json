@@ -1,11 +1,11 @@
 {
   "schema": "pitchapi-prematch-context-v1",
   "target_date": "2026-11-30",
-  "snapshot_utc": "2026-11-28T12:58:46.946849+00:00",
+  "snapshot_utc": "2026-11-28T22:48:52.695915+00:00",
   "source": "PitchAPI",
-  "available_upcoming": 20,
-  "fixtures_collected": 20,
-  "fixtures_with_both_sides_sufficient": 20,
+  "available_upcoming": 21,
+  "fixtures_collected": 21,
+  "fixtures_with_both_sides_sufficient": 21,
   "league_errors": [],
   "fixtures": [
     {
@@ -1302,6 +1302,93 @@
             "kickoff_utc": "2026-10-19T15:05:00Z",
             "xg_for": 0.38,
             "xg_against": 1.26
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
+      "pitch_match_id": "m_2qBX93",
+      "league": "Super Liga",
+      "league_id": "l_2xBPKk",
+      "home": "Zemun",
+      "away": "Radnički 1923",
+      "kickoff_utc": "2026-11-30T13:00:00Z",
+      "home_recent": {
+        "complete_samples": 4,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 0.522,
+        "mean_xg_against": 1.377,
+        "source_match_ids": [
+          "m_2YCVm0",
+          "m_29ePtK",
+          "m_0uKzc2",
+          "m_4Zcbmy"
+        ],
+        "samples": [
+          {
+            "match_id": "m_2YCVm0",
+            "kickoff_utc": "2026-11-21T12:00:00Z",
+            "xg_for": 0.53,
+            "xg_against": 1.44
+          },
+          {
+            "match_id": "m_29ePtK",
+            "kickoff_utc": "2026-11-07T12:00:00Z",
+            "xg_for": 0.48,
+            "xg_against": 1.2
+          },
+          {
+            "match_id": "m_0uKzc2",
+            "kickoff_utc": "2026-11-01T16:00:00Z",
+            "xg_for": 0.71,
+            "xg_against": 2.42
+          },
+          {
+            "match_id": "m_4Zcbmy",
+            "kickoff_utc": "2026-10-23T16:00:00Z",
+            "xg_for": 0.37,
+            "xg_against": 0.45
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 4,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.65,
+        "mean_xg_against": 1.982,
+        "source_match_ids": [
+          "m_39DDt1",
+          "m_2i5VU2",
+          "m_1oRZZ4",
+          "m_1YJV4k"
+        ],
+        "samples": [
+          {
+            "match_id": "m_39DDt1",
+            "kickoff_utc": "2026-11-22T12:00:00Z",
+            "xg_for": 1.13,
+            "xg_against": 3.17
+          },
+          {
+            "match_id": "m_2i5VU2",
+            "kickoff_utc": "2026-11-01T15:00:00Z",
+            "xg_for": 1.54,
+            "xg_against": 1.17
+          },
+          {
+            "match_id": "m_1oRZZ4",
+            "kickoff_utc": "2026-10-28T14:00:00Z",
+            "xg_for": 2.05,
+            "xg_against": 2.85
+          },
+          {
+            "match_id": "m_1YJV4k",
+            "kickoff_utc": "2026-10-23T16:00:00Z",
+            "xg_for": 1.88,
+            "xg_against": 0.74
           }
         ]
       },
