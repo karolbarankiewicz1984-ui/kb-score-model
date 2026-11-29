@@ -82,6 +82,23 @@ jobs:
           ref: ${{ steps.pins.outputs.archive }}
           path: engine/research_archive
           persist-credentials: false
+      - name: Verify archive lineage and frozen entries
+        env:
+          SOURCE_RUN: ${{ inputs.source_run }}
+          FREEZE_SHA: ${{ steps.pins.outputs.freeze }}
+          ARCHIVE_SHA: ${{ steps.pins.outputs.archive }}
+        run: |
+          set -euo pipefail
+          git -C engine/research_archive fetch --no-tags --depth=2 origin "$FREEZE_SHA"
+          test "$(git -C engine/research_archive rev-parse FETCH_HEAD)" = "$FREEZE_SHA"
+          test "$(git -C engine/research_archive rev-parse FETCH_HEAD^)" = "$ARCHIVE_SHA"
+          for kind in frozen queues markets; do
+            git -C engine/research_archive cat-file -e "$FREEZE_SHA:$kind/$FORECAST_DAY/$SOURCE_RUN.json"
+            if git -C engine/research_archive cat-file -e "$ARCHIVE_SHA:$kind/$FORECAST_DAY/$SOURCE_RUN.json" 2>/dev/null; then
+              echo "Frozen entry already existed before source run"
+              exit 1
+            fi
+          done
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
