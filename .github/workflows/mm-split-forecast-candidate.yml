@@ -189,6 +189,8 @@ jobs:
           ref: research/github-models-frozen
           path: archive_write
           persist-credentials: true
+      - name: Capture pre-write archive revision
+        run: git -C archive_write rev-parse HEAD > audit_archive_commit.txt
       - name: Store today's pre-match forecasts in research archive
         shell: bash
         run: |
@@ -230,7 +232,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p split_inputs
-          git -C archive_write rev-parse HEAD > split_inputs/archive_commit.txt
+          cp audit_archive_commit.txt split_inputs/archive_commit.txt
+          git -C archive_write rev-parse HEAD > split_inputs/freeze_commit.txt
           git rev-parse HEAD > split_inputs/engine_commit.txt
           printf '%s\n' "$FROZEN_AT" > split_inputs/frozen_at.txt
           cp data/github_models/verified_results.json split_inputs/
