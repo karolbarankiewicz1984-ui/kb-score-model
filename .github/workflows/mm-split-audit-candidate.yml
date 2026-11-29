@@ -17,6 +17,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      - name: Verify successful source run and attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+          SOURCE_ATTEMPT: ${{ inputs.source_attempt }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ ]]
+          [[ "$SOURCE_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/attempts/$SOURCE_ATTEMPT" > source-run.json
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg run "$SOURCE_RUN" --arg attempt "$SOURCE_ATTEMPT" '
+            (.id|tostring)==$run and (.run_attempt|tostring)==$attempt and
+            .repository.full_name==$repo and .head_repository.full_name==$repo and
+            .head_branch=="main" and .status=="completed" and .conclusion=="success" and
+            .path==".github/workflows/mm-split-forecast-candidate.yml"
+          ' source-run.json >/dev/null
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -26,7 +42,32 @@ jobs:
       - id: pins
         run: |
           set -euo pipefail
-          for key in engine archive; do
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          root=Path("handoff")
+          expected={"archive_commit.txt","freeze_commit.txt","engine_commit.txt","frozen_at.txt","audit_at.txt","forecast_day.txt","verified_results.json","verified_events.json"}
+          rows=(root/"SHA256SUMS").read_text().splitlines()
+          seen=set()
+          for row in rows:
+              digest,name=row.split("  ",1)
+              if name not in expected or name in seen or hashlib.sha256((root/name).read_bytes()).hexdigest()!=digest:
+                  raise SystemExit("invalid handoff checksum")
+              seen.add(name)
+          if seen!=expected or {p.name for p in root.iterdir()}!=expected|{"SHA256SUMS"}:
+              raise SystemExit("incomplete handoff")
+          frozen=datetime.fromisoformat((root/"frozen_at.txt").read_text().strip().replace("Z","+00:00"))
+          audit=datetime.fromisoformat((root/"audit_at.txt").read_text().strip().replace("Z","+00:00"))
+          day=(root/"forecast_day.txt").read_text().strip()
+          if frozen.tzinfo is None or audit.tzinfo is None or audit<frozen or str(frozen.astimezone(ZoneInfo("Europe/Warsaw")).date())!=day:
+              raise SystemExit("invalid handoff chronology")
+          import os
+          with open(os.environ["GITHUB_ENV"],"a") as out:
+              out.write("AUDIT_AT="+audit.isoformat()+"\nFORECAST_DAY="+day+"\n")
+          PY
+          for key in engine archive freeze; do
             value="$(cat handoff/${key}_commit.txt)"
             [[ "$value" =~ ^[a-f0-9]{40}$ ]]
             echo "$key=$value" >> "$GITHUB_OUTPUT"
@@ -65,20 +106,16 @@ jobs:
           import json
           from datetime import datetime, timezone
           from pathlib import Path
-          manifest = {"schema":"v2-postmatch-public-verified-v1","status":"ok","provider":"football-data.co.uk and configured public CSV sources","api_football_used":False,"note":"Only independently collected observed results/events; missing market statistics remain missing, never inferred.","observed_at_utc":datetime.now(timezone.utc).isoformat()}
+          manifest = {"schema":"v2-postmatch-public-verified-v1","status":"ok","provider":"football-data.co.uk and configured public CSV sources","api_football_used":False,"note":"Only independently collected observed results/events; missing market statistics remain missing, never inferred.","observed_at_utc":__import__("os").environ["AUDIT_AT"]}
           Path("reports/github_models/api_final_manifest.json").parent.mkdir(parents=True,exist_ok=True)
           Path("reports/github_models/api_final_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
           PY
-      - name: Set post-result audit cutoff
-        working-directory: engine
-        shell: bash
-        run: echo "AUDIT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - name: Audit previous predictions and settle A/B/C
         working-directory: engine
         shell: bash
         run: |
           set -euo pipefail
-          DAY="$(TZ=Europe/Warsaw date +%F)"
+          DAY="$FORECAST_DAY"
           # Full frozen settlement already runs in the independent smoke workflow.
           # Do not compute it twice here; A/B/C audit settles the exact same records.
           python -B -m github_models.abc_audit_runner --archive-dir research_archive --history data/github_models/settlement_verified_results.json --events data/github_models/settlement_verified_events.json --as-of "$AUDIT_AT" --output "reports/github_models/filters/AUDIT_$DAY.json"
@@ -89,7 +126,7 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          DAY="$(TZ=Europe/Warsaw date +%F)"
+          DAY="$FORECAST_DAY"
           python -B -m github_models.shadow_audit \
             --archive-dir research_archive \
             --history data/github_models/settlement_verified_results.json \
