@@ -1,0 +1,107 @@
+name: MultiModel split audit candidate
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        required: true
+        type: string
+      source_attempt:
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: ${{ false }} # inert until source provenance gate and cutover tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.source_run }}
+          name: split-audit-inputs-${{ inputs.source_run }}-${{ inputs.source_attempt }}
+          path: handoff
+      - id: pins
+        run: |
+          set -euo pipefail
+          for key in engine archive; do
+            value="$(cat handoff/${key}_commit.txt)"
+            [[ "$value" =~ ^[a-f0-9]{40}$ ]]
+            echo "$key=$value" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pins.outputs.engine }}
+          path: engine
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pins.outputs.archive }}
+          path: engine/research_archive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -r engine/github_models/requirements.txt
+          sudo apt-get update
+          sudo apt-get install -y fonts-dejavu-core
+          mkdir -p engine/data/github_models
+          cp handoff/verified_results.json handoff/verified_events.json engine/data/github_models/
+      - run: |
+          mkdir -p engine/reports/github_models/filters engine/reports/github_models/pdf engine/reports/github_models/shadow
+      - name: Prepare independently verified public results for settlement (no API-Football)
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s data/github_models/verified_results.json
+          test -s data/github_models/verified_events.json
+          cp data/github_models/verified_results.json data/github_models/settlement_verified_results.json
+          cp data/github_models/verified_events.json data/github_models/settlement_verified_events.json
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          manifest = {"schema":"v2-postmatch-public-verified-v1","status":"ok","provider":"football-data.co.uk and configured public CSV sources","api_football_used":False,"note":"Only independently collected observed results/events; missing market statistics remain missing, never inferred.","observed_at_utc":datetime.now(timezone.utc).isoformat()}
+          Path("reports/github_models/api_final_manifest.json").parent.mkdir(parents=True,exist_ok=True)
+          Path("reports/github_models/api_final_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          PY
+      - name: Set post-result audit cutoff
+        working-directory: engine
+        shell: bash
+        run: echo "AUDIT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+      - name: Audit previous predictions and settle A/B/C
+        working-directory: engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          DAY="$(TZ=Europe/Warsaw date +%F)"
+          # Full frozen settlement already runs in the independent smoke workflow.
+          # Do not compute it twice here; A/B/C audit settles the exact same records.
+          python -B -m github_models.abc_audit_runner --archive-dir research_archive --history data/github_models/settlement_verified_results.json --events data/github_models/settlement_verified_events.json --as-of "$AUDIT_AT" --output "reports/github_models/filters/AUDIT_$DAY.json"
+          python -B -m github_models.abc_audit_pdf --input "reports/github_models/filters/AUDIT_$DAY.json" --output "reports/github_models/pdf/GITHUB_MODELS_V2_AUDIT_$DAY.pdf"
+      - name: Audit independently frozen SHADOW BTTS / handicap results
+        working-directory: engine
+        shell: bash
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          DAY="$(TZ=Europe/Warsaw date +%F)"
+          python -B -m github_models.shadow_audit \
+            --archive-dir research_archive \
+            --history data/github_models/settlement_verified_results.json \
+            --as-of "$AUDIT_AT" \
+            --output "reports/github_models/shadow/SHADOW_AUDIT_$DAY.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: split-audit-output-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            engine/reports/github_models/filters/AUDIT_*.json
+            engine/reports/github_models/shadow/SHADOW_AUDIT_*.json
+            engine/reports/github_models/pdf/GITHUB_MODELS_V2_AUDIT_*.pdf
+            engine/reports/github_models/api_final_manifest.json
+          if-no-files-found: error
