@@ -10,7 +10,8 @@ on:
   # The normal daily A/B/C workflow_run and explicit workflow_dispatch remain.
 
 permissions:
-  contents: read
+  contents: write
+  actions: read
 
 concurrency:
   group: oddspapi-poland-account-collector
@@ -19,9 +20,10 @@ concurrency:
 jobs:
   odds-and-research-report:
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && vars.MM_COLLECTION_ENABLED == 'true' &&
       (github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'))
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
@@ -35,6 +37,12 @@ jobs:
         with:
           ref: research/github-models-frozen
           path: frozen_source
+          persist-credentials: false
+      - name: Checkout pipeline controls at the workflow revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: pipeline_controls
           persist-credentials: false
       - name: Checkout isolated SHADOW research code (no forecasts modified)
         uses: actions/checkout@v4
@@ -122,6 +130,21 @@ jobs:
           printf 'ODDSPAPI_INPUT_QUEUE=%s\n' "$QUEUE" >> "$GITHUB_ENV"
           printf 'ODDSPAPI_INPUT_REL=%s\n' "${QUEUE#frozen_source/queues/}" >> "$GITHUB_ENV"
           echo "SELECTED_FROZEN_QUEUE=$QUEUE"
+      - name: Verify exact forecast attempt and reserve one provider attempt for the Warsaw day
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_ATTEMPT: ${{ github.event.workflow_run.run_attempt || '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p reports/oddspapi_daily
+          args=()
+          if [[ -n "$TRIGGER_ATTEMPT" ]]; then
+            args+=(--attempt "$TRIGGER_ATTEMPT")
+          fi
+          (cd pipeline_controls
+           python -m tools.mm_odds_source --archive "$GITHUB_WORKSPACE/frozen_source" \
+             --relative "$ODDSPAPI_INPUT_REL" "${args[@]}" --out "$GITHUB_WORKSPACE/reports/oddspapi_daily/SOURCE_CYCLE.json"
+           python -m tools.mm_paid_claim odds "${ODDSPAPI_INPUT_REL%/*}")
       - name: Collect only Superbet.pl; up to nine league groups; quota hard stop 200/250
         env:
           ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY }}
@@ -182,10 +205,17 @@ jobs:
             --queue reports/oddspapi_daily/pitch_queue.json \
             --out reports/oddspapi_daily/market_health.json
       - name: Save time-stamped source evidence, comparisons and PDF
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: oddspapi-daily
+          path: reports/oddspapi_daily/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Save diagnostics for an unsuccessful attempt
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oddspapi-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: reports/oddspapi_daily/
           if-no-files-found: ignore
           retention-days: 90

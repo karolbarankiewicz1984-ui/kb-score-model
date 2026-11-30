@@ -4,10 +4,12 @@ Only run on a trusted machine or private CI, never upload the bundle as a
 public GitHub artifact. No credentials in command arguments or output.
 """
 import argparse
+from datetime import datetime, timedelta, timezone
 import os
 import re
 import tempfile
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from github_models.panel_export import verify, MAX_BYTES, stamp
 
 KEY = "multimodel/latest.zip"
@@ -28,13 +30,29 @@ def check(path):
     manifest = verify(path)
     if manifest.get("publication") != "local_only" or manifest.get("historical_snapshot") is not True:
         raise ValueError("unsupported_manifest")
-    for role in ("abc", "odds", "audit"):
+    sources = manifest["sources"]
+    expected = {"abc", "odds", "audit"}
+    if set(sources) not in (expected, expected | {"abc_audit"}):
+        raise ValueError("invalid_manifest_sources")
+    for role in sources:
         if type(manifest["sources"][role]["run_id"]) is not int or manifest["sources"][role]["run_id"] <= 0:
             raise ValueError("invalid_source_run_id")
     return manifest
 
-def publish(client, bucket, path):
+def current_snapshot(manifest, now):
+    forecast = stamp(manifest["forecast_cutoff_utc"])
+    audit = stamp(manifest["audit_as_of_utc"])
+    oldest = stamp(manifest.get("oldest_audit_as_of_utc", manifest["audit_as_of_utc"]))
+    warsaw = ZoneInfo("Europe/Warsaw")
+    if forecast > now or forecast.astimezone(warsaw).date() != now.astimezone(warsaw).date():
+        raise ValueError("no_current_warsaw_day_odds")
+    if not now - timedelta(hours=48) <= oldest <= audit <= now:
+        raise ValueError("audit_not_recent")
+
+
+def publish(client, bucket, path, *, clock=lambda: datetime.now(timezone.utc)):
     manifest = check(path)
+    current_snapshot(manifest, clock())
     condition = {"IfNoneMatch": "*"}
     try:
         old = client.get_object(Bucket=bucket, Key=KEY)
@@ -64,6 +82,8 @@ def publish(client, bucket, path):
             condition = {"IfMatch": old["ETag"]}
         finally:
             stream.close()
+    # A download/compare can straddle Warsaw midnight or the rolling audit limit.
+    current_snapshot(manifest, clock())
     with Path(path).open("rb") as f:
         client.put_object(Bucket=bucket, Key=KEY, Body=f, ContentType="application/zip",
                           CacheControl="private, no-store, max-age=0", **condition)
@@ -79,6 +99,7 @@ def main():
     if not a.publish_private:
         print("Dry run; no network or upload.")
         return
+    current_snapshot(manifest, datetime.now(timezone.utc))
     import boto3
     account=os.environ["MM_R2_ACCOUNT_ID"]
     bucket=os.environ["MM_R2_BUCKET"]

@@ -181,7 +181,7 @@ class CurrentCycle(unittest.TestCase):
             src=work/"reports/github_models/queues"/(str(local)+".json")
             src.parent.mkdir(parents=True)
             src.write_text(json.dumps(q),encoding="utf-8")
-            env=dict(os.environ,FROZEN_AT=now.isoformat())
+            env=dict(os.environ,FROZEN_AT=now.isoformat(),FORECAST_DAY=str(local))
             run=subprocess.run([sys.executable,"-c",script],env=env,cwd=folder,
                                text=True,capture_output=True)
             self.assertEqual(run.returncode,0,run.stderr+run.stdout)
@@ -193,7 +193,7 @@ class CurrentCycle(unittest.TestCase):
             q["generated_at_utc"]=prior.isoformat()
             src.write_text(json.dumps(q),encoding="utf-8")
             stale=subprocess.run([sys.executable,"-c",script],cwd=folder,
-                                 env=dict(os.environ,FROZEN_AT=prior.isoformat()),
+                                 env=dict(env,FROZEN_AT=prior.isoformat()),
                                  text=True,capture_output=True)
             self.assertNotEqual(stale.returncode,0)
             self.assertIn("ABC_SOURCE_BLOCKED",stale.stderr+stale.stdout)

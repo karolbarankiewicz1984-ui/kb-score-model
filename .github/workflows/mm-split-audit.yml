@@ -1,5 +1,9 @@
-name: MultiModel split audit candidate
+name: MultiModel historical A/B/C and SHADOW audit
 on:
+  workflow_run:
+    workflows: ['GitHub Models V2 — A/B/C | daily forecast and audit']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       source_run:
@@ -13,15 +17,23 @@ permissions:
   actions: read
 jobs:
   audit:
-    if: ${{ false }} # inert until source provenance gate and cutover tests
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (vars.MM_SPLIT_ENABLED == 'true' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    concurrency:
+      group: mm-split-audit-${{ inputs.source_run || github.event.workflow_run.id }}-${{ inputs.source_attempt || github.event.workflow_run.run_attempt }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Verify successful source run and attempt
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.source_run }}
-          SOURCE_ATTEMPT: ${{ inputs.source_attempt }}
+          SOURCE_RUN: ${{ inputs.source_run || github.event.workflow_run.id }}
+          SOURCE_ATTEMPT: ${{ inputs.source_attempt || github.event.workflow_run.run_attempt }}
         run: |
           set -euo pipefail
           [[ "$SOURCE_RUN" =~ ^[1-9][0-9]*$ ]]
@@ -31,18 +43,18 @@ jobs:
             (.id|tostring)==$run and (.run_attempt|tostring)==$attempt and
             .repository.full_name==$repo and .head_repository.full_name==$repo and
             .head_branch=="main" and .status=="completed" and .conclusion=="success" and
-            .path==".github/workflows/mm-split-forecast-candidate.yml"
+            .path==".github/workflows/github-models-v2-daily-audit.yml"
           ' source-run.json >/dev/null
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.source_run }}
-          name: split-audit-inputs-${{ inputs.source_run }}-${{ inputs.source_attempt }}
+          run-id: ${{ inputs.source_run || github.event.workflow_run.id }}
+          name: split-audit-inputs-${{ inputs.source_run || github.event.workflow_run.id }}-${{ inputs.source_attempt || github.event.workflow_run.run_attempt }}
           path: handoff
       - id: pins
         env:
-          SOURCE_RUN: ${{ inputs.source_run }}
-          SOURCE_ATTEMPT: ${{ inputs.source_attempt }}
+          SOURCE_RUN: ${{ inputs.source_run || github.event.workflow_run.id }}
+          SOURCE_ATTEMPT: ${{ inputs.source_attempt || github.event.workflow_run.run_attempt }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -102,7 +114,7 @@ jobs:
           persist-credentials: false
       - name: Verify archive lineage and frozen entries
         env:
-          SOURCE_RUN: ${{ inputs.source_run }}
+          SOURCE_RUN: ${{ inputs.source_run || github.event.workflow_run.id }}
           FREEZE_SHA: ${{ steps.pins.outputs.freeze }}
           ARCHIVE_SHA: ${{ steps.pins.outputs.archive }}
         run: |
@@ -218,7 +230,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: split-audit-output-${{ inputs.source_run }}-${{ inputs.source_attempt }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: split-audit-output-${{ inputs.source_run || github.event.workflow_run.id }}-${{ inputs.source_attempt || github.event.workflow_run.run_attempt }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             engine/reports/github_models/filters/AUDIT_*.json
             engine/reports/github_models/shadow/SHADOW_AUDIT_*.json

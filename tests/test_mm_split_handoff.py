@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 
-def run_block(marker, workflow="mm-split-audit-candidate.yml"):
+def run_block(marker, workflow="mm-split-audit.yml"):
     lines = (WORKFLOWS / workflow).read_text(encoding="utf-8").splitlines()
     start = lines.index("      " + marker)
     pos = next(i for i in range(start + 1, len(lines)) if lines[i] == "        run: |")
@@ -128,7 +128,7 @@ class RunMetadataTest(unittest.TestCase):
         metadata = {
             "id": 123, "run_attempt": 2, "status": "completed", "conclusion": "success",
             "repository": {"full_name": repository}, "head_repository": {"full_name": repository},
-            "head_branch": "main", "path": ".github/workflows/mm-split-forecast-candidate.yml",
+            "head_branch": "main", "path": ".github/workflows/github-models-v2-daily-audit.yml",
         }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -250,7 +250,7 @@ class ArchiveTest(unittest.TestCase):
 
         self.env.update(GITHUB_RUN_ID="123", GITHUB_RUN_ATTEMPT="2", SOURCE_ATTEMPT="2", FROZEN_AT=self.cutoff,
                         GITHUB_ENV=str(self.root / "env"), GITHUB_OUTPUT=str(self.root / "output"))
-        capture = run_block("- name: Capture immutable audit inputs", "mm-split-forecast-candidate.yml")
+        capture = run_block("- name: Capture immutable audit inputs", "github-models-v2-daily-audit.yml")
         result = subprocess.run(["bash", "-c", capture], cwd=producer, env=self.env,
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -3,7 +3,17 @@ on:
   pull_request:
     paths:
       - 'tools/panel_auto_prepare.py'
+      - 'tools/panel_prepare.py'
+      - 'tools/panel_publish.py'
+      - 'tools/mm_*.py'
+      - 'github_models/panel_export.py'
       - 'tests/test_panel_auto_prepare.py'
+      - 'tests/test_panel_private_sync.py'
+      - 'tests/test_mm_split_*.py'
+      - '.github/workflows/mm-split-audit.yml'
+      - '.github/workflows/mm-publication-ready.yml'
+      - '.github/workflows/github-models-v2-daily-audit.yml'
+      - '.github/workflows/oddspapi-daily.yml'
       - '.github/workflows/mm-panel-auto-prepare-ci.yml'
 permissions:
   contents: read
@@ -18,4 +28,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m unittest discover -s tests -p test_panel_auto_prepare.py -v
+      - run: >-
+          python -m unittest -v tests.test_panel_auto_prepare tests.test_panel_private_sync
+          tests.test_mm_split_handoff tests.test_mm_split_integration
