@@ -140,7 +140,6 @@ jobs:
       - name: Audit independently frozen SHADOW BTTS / handicap results
         working-directory: engine
         shell: bash
-        continue-on-error: true
         run: |
           set -euo pipefail
           DAY="$FORECAST_DAY"
@@ -150,6 +149,17 @@ jobs:
             --as-of "$AUDIT_AT" \
             --output "reports/github_models/shadow/SHADOW_AUDIT_$DAY.json"
 
+      - name: Require complete audit outputs
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          test -s "reports/github_models/filters/AUDIT_$FORECAST_DAY.json"
+          test -s "reports/github_models/shadow/SHADOW_AUDIT_$FORECAST_DAY.json"
+          test -s "reports/github_models/pdf/GITHUB_MODELS_V2_AUDIT_$FORECAST_DAY.pdf"
+          test -s reports/github_models/api_final_manifest.json
+          python -m json.tool "reports/github_models/filters/AUDIT_$FORECAST_DAY.json" >/dev/null
+          python -m json.tool "reports/github_models/shadow/SHADOW_AUDIT_$FORECAST_DAY.json" >/dev/null
+          python -m json.tool reports/github_models/api_final_manifest.json >/dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: split-audit-output-${{ github.run_id }}-${{ github.run_attempt }}
