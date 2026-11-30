@@ -1,0 +1,43 @@
+name: MultiModel engine contract regression (offline)
+on:
+  pull_request:
+    branches: [codex/multimodel-v2]
+    paths:
+      - tests/test_github_models_abc_filter.py
+      - tests/test_github_models_cached_history.py
+      - tests/test_github_models_probability_invariants.py
+      - tests/test_github_models_review_safety.py
+      - .github/workflows/mm-engine-contract-regression.yml
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run exact changed test modules and audit parity without network
+        run: |
+          python - <<'PY'
+          import socket
+          import unittest
+          from unittest.mock import patch
+          modules = [
+              "tests.test_github_models_abc_filter",
+              "tests.test_github_models_cached_history",
+              "tests.test_github_models_probability_invariants",
+              "tests.test_github_models_review_safety",
+              "tests.test_mm_audit_index_parity",
+          ]
+          with patch.object(socket.socket, "connect", side_effect=AssertionError("network forbidden")), patch.object(socket.socket, "connect_ex", side_effect=AssertionError("network forbidden")):
+              suite = unittest.defaultTestLoader.loadTestsFromNames(modules)
+              if suite.countTestCases() < 5:
+                  raise SystemExit("test discovery incomplete")
+              result = unittest.TextTestRunner(verbosity=2).run(suite)
+          raise SystemExit(0 if result.wasSuccessful() else 1)
+          PY

@@ -3,7 +3,7 @@ import copy
 import unittest
 
 from github_models.event_markets import run
-from tests.test_github_models_probability_invariants import FREEZE, FIXTURE, samples
+from tests.test_github_models_probability_invariants import APPROVED_MARKETS, FREEZE, FIXTURE, samples
 
 
 class EventIdentitySafetyTests(unittest.TestCase):
@@ -11,7 +11,7 @@ class EventIdentitySafetyTests(unittest.TestCase):
         scores, events = samples()
         fixture = dict(FIXTURE, source_provider="PitchAPI", home_team_id="t-home", away_team_id="t-away")
         result = run({"fixtures": [fixture]}, scores, events, FREEZE)
-        self.assertEqual(len(result["markets"]), 24)
+        self.assertCountEqual([(r["market"], r["line"], r["selection"]) for r in result["markets"]], APPROVED_MARKETS)
         for row in result["markets"]:
             frozen = row["resolved_identity"]
             self.assertEqual((frozen["source_provider"], frozen["home_team_id"], frozen["away_team_id"]),
