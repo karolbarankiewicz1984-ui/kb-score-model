@@ -62,9 +62,6 @@ jobs:
           python -B -m github_models.coverage_audit --queue "reports/github_models/queues/$DAY.json" --history data/github_models/verified_results.json --output "reports/github_models/coverage/$DAY.json" --as-of "$FROZEN_AT"
           python -B -m github_models.predict --queue "reports/github_models/queues/$DAY.json" --output "reports/github_models/predictions/$DAY.json" --as-of "$FROZEN_AT"
           python -B -m github_models.market_runner --queue "reports/github_models/queues/$DAY.json" --history data/github_models/verified_results.json --events data/github_models/verified_events.json --as-of "$FROZEN_AT" --output "reports/github_models/markets/$DAY.json"
-      # Operator-initiated one-off diagnostic (24 Nov): this workflow's existing
-      # push-path trigger initiates one NORMAL ABC run after merge. This does not
-      # add a daily schedule or make new paid OddsPapi requests by itself.
       - name: Verify Warsaw-day frozen ABC queue and preserve source health
         shell: bash
         run: |
@@ -241,9 +238,29 @@ jobs:
           printf '%s\n' "$FROZEN_AT" > split_inputs/frozen_at.txt
           cp data/github_models/verified_results.json split_inputs/
           cp data/github_models/verified_events.json split_inputs/
+          python - <<'PY'
+          from datetime import datetime, timezone
+          import json
+          from pathlib import Path
+
+          manifest = {"schema":"v2-postmatch-public-verified-v1","status":"ok","provider":"football-data.co.uk and configured public CSV sources","api_football_used":False,"note":"Only independently collected observed results/events; missing market statistics remain missing, never inferred.","observed_at_utc":datetime.now(timezone.utc).isoformat()}
+          Path("split_inputs/api_final_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n", encoding="utf-8")
+          PY
           date -u +%Y-%m-%dT%H:%M:%SZ > split_inputs/audit_at.txt
           printf '%s\n' "$FORECAST_DAY" > split_inputs/forecast_day.txt
-          (cd split_inputs && sha256sum *.txt *.json > SHA256SUMS)
+          printf '%s\n' "$GITHUB_RUN_ID" > split_inputs/source_run.txt
+          printf '%s\n' "$GITHUB_RUN_ATTEMPT" > split_inputs/source_attempt.txt
+          : > split_inputs/FROZEN_SHA256SUMS
+          for spec in "predictions frozen" "queues queues" "markets markets" "shadow shadow"; do
+            read -r source kind <<< "$spec"
+            path="reports/github_models/$source/$FORECAST_DAY.json"
+            if [[ "$kind" == shadow && ! -s "$path" ]]; then
+              continue
+            fi
+            digest="$(sha256sum < "$path")"
+            printf '%s  %s\n' "${digest%% *}" "$kind" >> split_inputs/FROZEN_SHA256SUMS
+          done
+          (cd split_inputs && sha256sum *.txt *.json FROZEN_SHA256SUMS > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
           name: split-audit-inputs-${{ github.run_id }}-${{ github.run_attempt }}

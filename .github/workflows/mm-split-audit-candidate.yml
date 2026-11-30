@@ -40,15 +40,21 @@ jobs:
           name: split-audit-inputs-${{ inputs.source_run }}-${{ inputs.source_attempt }}
           path: handoff
       - id: pins
+        env:
+          SOURCE_RUN: ${{ inputs.source_run }}
+          SOURCE_ATTEMPT: ${{ inputs.source_attempt }}
         run: |
           set -euo pipefail
           python - <<'PY'
           import hashlib
+          import json
+          import os
+          import re
           from pathlib import Path
-          from datetime import datetime
+          from datetime import datetime, timedelta
           from zoneinfo import ZoneInfo
           root=Path("handoff")
-          expected={"archive_commit.txt","freeze_commit.txt","engine_commit.txt","frozen_at.txt","audit_at.txt","forecast_day.txt","verified_results.json","verified_events.json"}
+          expected={"archive_commit.txt","freeze_commit.txt","engine_commit.txt","frozen_at.txt","audit_at.txt","forecast_day.txt","source_run.txt","source_attempt.txt","verified_results.json","verified_events.json","api_final_manifest.json","FROZEN_SHA256SUMS"}
           rows=(root/"SHA256SUMS").read_text().splitlines()
           seen=set()
           for row in rows:
@@ -58,14 +64,26 @@ jobs:
               seen.add(name)
           if seen!=expected or {p.name for p in root.iterdir()}!=expected|{"SHA256SUMS"}:
               raise SystemExit("incomplete handoff")
+          for name in ("SOURCE_RUN", "SOURCE_ATTEMPT"):
+              value=os.environ[name]
+              if not re.fullmatch(r"[1-9][0-9]*", value) or (root/(name.lower()+".txt")).read_text().strip()!=value:
+                  raise SystemExit("handoff does not match the selected run attempt")
           frozen=datetime.fromisoformat((root/"frozen_at.txt").read_text().strip().replace("Z","+00:00"))
-          audit=datetime.fromisoformat((root/"audit_at.txt").read_text().strip().replace("Z","+00:00"))
+          audit_raw=(root/"audit_at.txt").read_text().strip()
+          if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", audit_raw):
+              raise SystemExit("invalid UTC audit cutoff")
+          audit=datetime.fromisoformat(audit_raw)
           day=(root/"forecast_day.txt").read_text().strip()
-          if frozen.tzinfo is None or audit.tzinfo is None or audit<frozen or str(frozen.astimezone(ZoneInfo("Europe/Warsaw")).date())!=day:
+          if frozen.utcoffset()!=timedelta(0) or audit<frozen or str(frozen.astimezone(ZoneInfo("Europe/Warsaw")).date())!=day:
               raise SystemExit("invalid handoff chronology")
-          import os
+          manifest=json.loads((root/"api_final_manifest.json").read_bytes())
+          observed=datetime.fromisoformat(manifest["observed_at_utc"])
+          if (manifest.get("schema")!="v2-postmatch-public-verified-v1" or manifest.get("status")!="ok"
+                  or manifest.get("api_football_used") is not False or observed.utcoffset()!=timedelta(0)
+                  or observed<frozen or observed.replace(microsecond=0)>audit):
+              raise SystemExit("invalid observation manifest")
           with open(os.environ["GITHUB_ENV"],"a") as out:
-              out.write("AUDIT_AT="+audit.isoformat()+"\nFORECAST_DAY="+day+"\n")
+              out.write("AUDIT_AT="+audit_raw+"\nFORECAST_DAY="+day+"\n")
           PY
           for key in engine archive freeze; do
             value="$(cat handoff/${key}_commit.txt)"
@@ -90,15 +108,48 @@ jobs:
         run: |
           set -euo pipefail
           git -C engine/research_archive fetch --no-tags --depth=2 origin "$FREEZE_SHA"
-          test "$(git -C engine/research_archive rev-parse FETCH_HEAD)" = "$FREEZE_SHA"
-          test "$(git -C engine/research_archive rev-parse FETCH_HEAD^)" = "$ARCHIVE_SHA"
-          for kind in frozen queues markets; do
-            git -C engine/research_archive cat-file -e "$FREEZE_SHA:$kind/$FORECAST_DAY/$SOURCE_RUN.json"
-            if git -C engine/research_archive cat-file -e "$ARCHIVE_SHA:$kind/$FORECAST_DAY/$SOURCE_RUN.json" 2>/dev/null; then
-              echo "Frozen entry already existed before source run"
-              exit 1
-            fi
-          done
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+
+          def git(*args):
+              return subprocess.check_output(["git", "-C", "engine/research_archive", *args])
+
+          freeze=os.environ["FREEZE_SHA"]
+          archive=os.environ["ARCHIVE_SHA"]
+          parents=git("rev-list", "--parents", "-n", "1", "FETCH_HEAD").decode().split()
+          if parents!=[freeze, archive] or git("rev-parse", "HEAD").decode().strip()!=archive:
+              raise SystemExit("freeze must have the checked-out audit archive as its only parent")
+
+          required={"frozen", "queues", "markets"}
+          handoff=Path("handoff")
+          digests={}
+          for line in (handoff/"FROZEN_SHA256SUMS").read_text().splitlines():
+              match=re.fullmatch(r"([0-9a-f]{64})  (frozen|queues|markets|shadow)", line)
+              if not match or match[2] in digests:
+                  raise SystemExit("invalid frozen entry manifest")
+              digests[match[2]]=match[1]
+          if not required<=digests.keys():
+              raise SystemExit("missing frozen entry digest")
+
+          day=os.environ["FORECAST_DAY"]
+          run=os.environ["SOURCE_RUN"]
+          paths={kind:f"{kind}/{day}/{run}.json" for kind in digests}
+          changes=git("diff-tree", "--no-commit-id", "--no-renames", "--name-status", "-r", archive, freeze).decode().splitlines()
+          if sorted(changes)!=sorted(f"A\t{path}" for path in paths.values()):
+              raise SystemExit("freeze commit does not exclusively add the expected run entries")
+          cutoff=(handoff/"frozen_at.txt").read_text().strip()
+          for kind,path in paths.items():
+              if not git("ls-tree", freeze, "--", path).startswith(b"100644 blob "):
+                  raise SystemExit(f"invalid frozen file mode: {kind}")
+              raw=git("show", f"{freeze}:{path}")
+              if hashlib.sha256(raw).hexdigest()!=digests[kind] or json.loads(raw).get("generated_at_utc")!=cutoff:
+                  raise SystemExit(f"frozen entry does not match handoff: {kind}")
+          PY
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -119,14 +170,7 @@ jobs:
           test -s data/github_models/verified_events.json
           cp data/github_models/verified_results.json data/github_models/settlement_verified_results.json
           cp data/github_models/verified_events.json data/github_models/settlement_verified_events.json
-          python - <<'PY'
-          import json
-          from datetime import datetime, timezone
-          from pathlib import Path
-          manifest = {"schema":"v2-postmatch-public-verified-v1","status":"ok","provider":"football-data.co.uk and configured public CSV sources","api_football_used":False,"note":"Only independently collected observed results/events; missing market statistics remain missing, never inferred.","observed_at_utc":__import__("os").environ["AUDIT_AT"]}
-          Path("reports/github_models/api_final_manifest.json").parent.mkdir(parents=True,exist_ok=True)
-          Path("reports/github_models/api_final_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-          PY
+          cp ../handoff/api_final_manifest.json reports/github_models/api_final_manifest.json
       - name: Audit previous predictions and settle A/B/C
         working-directory: engine
         shell: bash
@@ -160,12 +204,27 @@ jobs:
           python -m json.tool "reports/github_models/filters/AUDIT_$FORECAST_DAY.json" >/dev/null
           python -m json.tool "reports/github_models/shadow/SHADOW_AUDIT_$FORECAST_DAY.json" >/dev/null
           python -m json.tool reports/github_models/api_final_manifest.json >/dev/null
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          handoff=Path("../handoff")
+          names=("source_run", "source_attempt", "archive_commit", "freeze_commit", "engine_commit", "frozen_at", "audit_at", "forecast_day")
+          provenance={"schema":"multimodel-split-audit-source-v1", **{
+              key:(handoff/(key+".txt")).read_text().strip() for key in names
+          }, "handoff_checksum_sha256":hashlib.sha256((handoff/"SHA256SUMS").read_bytes()).hexdigest()}
+          Path("reports/github_models/split_audit_source.json").write_text(json.dumps(provenance,indent=2)+"\n",encoding="utf-8")
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: split-audit-output-${{ github.run_id }}-${{ github.run_attempt }}
+          name: split-audit-output-${{ inputs.source_run }}-${{ inputs.source_attempt }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             engine/reports/github_models/filters/AUDIT_*.json
             engine/reports/github_models/shadow/SHADOW_AUDIT_*.json
             engine/reports/github_models/pdf/GITHUB_MODELS_V2_AUDIT_*.pdf
             engine/reports/github_models/api_final_manifest.json
+            engine/reports/github_models/split_audit_source.json
+            engine/data/github_models/settlement_verified_results.json
+            engine/data/github_models/settlement_verified_events.json
           if-no-files-found: error
