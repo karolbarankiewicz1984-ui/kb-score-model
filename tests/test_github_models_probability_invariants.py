@@ -14,6 +14,14 @@ from multimodel_v2.dixon_coles_shadow import normalize_dixon_probabilities
 FREEZE = "2026-11-06T10:00:00Z"
 FIXTURE = {"fixture_id": "next", "league": "Premier League", "country_code": "ENG",
            "home": "A", "away": "B", "kickoff_utc": "2026-11-08T15:00:00Z"}
+APPROVED_LINES = {
+    "goals": (0.5, 1.5, 2.5, 3.5, 4.5),
+    "corners": (6.5, 7.5, 8.5, 9.5, 10.5, 11.5),
+    "cards": (2.5, 3.5, 4.5),
+    "fouls": (19.5, 22.5, 25.5),
+}
+APPROVED_MARKETS = {(market, line, side) for market, lines in APPROVED_LINES.items()
+                    for line in lines for side in ("over", "under")}
 
 
 def samples(count=60, *, zero=False):
@@ -75,7 +83,7 @@ class ResearchMarketInvariantTests(unittest.TestCase):
         scores, events = samples()
         result = run({"fixtures": [FIXTURE]}, scores, events, FREEZE)
         self.assertEqual(result["blockers"], [])
-        self.assertEqual(len(result["markets"]), 24)
+        self.assertCountEqual([(r["market"], r["line"], r["selection"]) for r in result["markets"]], APPROVED_MARKETS)
         pairs = {}
         for row in result["markets"]:
             self.assertEqual(row["probability_status"], "uncalibrated_research")
@@ -87,7 +95,7 @@ class ResearchMarketInvariantTests(unittest.TestCase):
                 self.assertEqual(row["statistic"], "yellow_cards")
         for pair in pairs.values():
             self.assertAlmostEqual(pair["over"] + pair["under"], 1, places=12)
-        for market, lines in THRESHOLDS.items():
+        for market, lines in APPROVED_LINES.items():
             over = [pairs[market, line]["over"] for line in lines]
             self.assertEqual(over, sorted(over, reverse=True))
 
@@ -95,7 +103,7 @@ class ResearchMarketInvariantTests(unittest.TestCase):
         scores, events = samples(zero=True)
         result = run({"fixtures": [FIXTURE]}, scores, events, FREEZE)
         self.assertEqual(result["blockers"], [])
-        self.assertEqual(len(result["markets"]), 24)
+        self.assertCountEqual([(r["market"], r["line"], r["selection"]) for r in result["markets"]], APPROVED_MARKETS)
         for row in result["markets"]:
             self.assertEqual(row["probability"], float(row["selection"] == "under"))
 
