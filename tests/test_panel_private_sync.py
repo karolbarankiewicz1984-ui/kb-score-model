@@ -2,6 +2,7 @@ import io
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 from zipfile import ZipFile
@@ -58,6 +59,15 @@ class PrivateSync(unittest.TestCase):
         s=Storage(self.old.read_bytes(),fail=True);new=make(self.root/"new.zip",audit="2026-11-24T13:00:00Z")
         with self.assertRaisesRegex(RuntimeError,"precondition_failed"):self.publish(s,new)
         self.assertEqual(s.old,self.old.read_bytes())
+    def test_write_failure_preserves_previous_snapshot(self):
+        previous = self.old.read_bytes()
+        storage = Storage(previous)
+        new = make(self.root / "new.zip", audit="2026-11-24T13:00:00Z")
+        with patch.object(storage, "put_object", side_effect=OSError("storage_unavailable")) as put:
+            with self.assertRaisesRegex(OSError, "storage_unavailable"):
+                self.publish(storage, new)
+            put.assert_called_once()
+        self.assertEqual(storage.old, previous)
     def test_corrupt_previous_stops_publish(self):
         s=Storage(b"broken")
         with self.assertRaises(Exception):self.publish(s,self.old)
