@@ -6,6 +6,7 @@ on:
       - 'tools/panel_prepare.py'
       - 'tools/panel_publish.py'
       - 'tools/mm_*.py'
+      - 'ops/abc-watchdog/**'
       - 'github_models/panel_export.py'
       - 'tests/test_panel_auto_prepare.py'
       - 'tests/test_panel_private_sync.py'
@@ -31,3 +32,5 @@ jobs:
       - run: >-
           python -m unittest -v tests.test_panel_auto_prepare tests.test_panel_private_sync
           tests.test_mm_split_handoff tests.test_mm_split_integration
+      - name: ABC watchdog safety (offline Node test)
+        run: node --test ops/abc-watchdog/worker.test.mjs

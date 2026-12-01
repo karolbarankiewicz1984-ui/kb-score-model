@@ -3,6 +3,12 @@ on:
   schedule:
     - cron: '17 7 * * *'
   workflow_dispatch:
+    inputs:
+      expected_warsaw_day:
+        description: 'Optional YYYY-MM-DD for the external ABC watchdog; reject stale dispatch'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -16,9 +22,18 @@ jobs:
     if: github.ref == 'refs/heads/main' && vars.MM_COLLECTION_ENABLED == 'true'
     env:
       MM_SPLIT_MODE: ${{ vars.MM_SPLIT_ENABLED }}
+      EXPECTED_WARSAW_DAY: ${{ inputs.expected_warsaw_day }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      - name: Reject stale external ABC dispatch before provider access
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$EXPECTED_WARSAW_DAY" && "$EXPECTED_WARSAW_DAY" != "$(TZ=Europe/Warsaw date +%F)" ]]; then
+            echo '::error::external_dispatch_wrong_warsaw_day'
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           ref: codex/multimodel-v2
@@ -42,13 +57,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          day="$(TZ=Europe/Warsaw date +%F)"
+          day="${EXPECTED_WARSAW_DAY:-$(TZ=Europe/Warsaw date +%F)}"
           (cd pipeline_controls && python -m tools.mm_paid_claim forecast "$day")
           echo "CLAIM_DAY=$day" >> "$GITHUB_ENV"
       - name: Collect independent fixtures and observed results
         env:
           PITCHAPI_API_KEY: ${{ secrets.PITCHAPI_API_KEY }}
         run: |
+          set -euo pipefail
+          if [[ "$CLAIM_DAY" != "$(TZ=Europe/Warsaw date +%F)" ]]; then
+            echo '::error::forecast_claim_expired_before_collection'
+            exit 1
+          fi
           python -B -m github_models.pitchapi_fixtures --output-dir research_inputs/pitchapi --days 7
           python -B -m github_models.public_results
           python -B -m github_models.collect_events
