@@ -44,20 +44,27 @@ jobs:
           ref: ${{ github.sha }}
           path: pipeline_controls
           persist-credentials: false
-      - name: Checkout isolated SHADOW research code (no forecasts modified)
-        uses: actions/checkout@v4
-        with:
-          ref: codex/multimodel-v2
-          path: shadow_impl
-          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install report generator
+      - name: Select and attest the complete current forecast queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id || '' }}
+          TRIGGER_ATTEMPT: ${{ github.event.workflow_run.run_attempt || '' }}
         run: |
-          python -m pip install reportlab
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-dejavu-core poppler-utils
+          set -euo pipefail
+          mkdir -p reports/oddspapi_daily
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            args=(--trigger-run "${TRIGGER_RUN_ID:?}" --attempt "${TRIGGER_ATTEMPT:?}")
+          fi
+          relative="$(cd pipeline_controls && python -m tools.mm_odds_source \
+            --archive "$GITHUB_WORKSPACE/frozen_source" "${args[@]}" \
+            --out "$GITHUB_WORKSPACE/reports/oddspapi_daily/SOURCE_CYCLE.json")"
+          echo "ODDSPAPI_INPUT_REL=$relative" >> "$GITHUB_ENV"
+          echo "ODDSPAPI_INPUT_QUEUE=frozen_source/queues/$relative" >> "$GITHUB_ENV"
+          echo "SELECTED_FROZEN_QUEUE=frozen_source/queues/$relative"
       - id: month
         run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       - name: Reuse static market catalog for calendar month
@@ -65,86 +72,14 @@ jobs:
         with:
           path: research_cache
           key: oddspapi-v4-soccer-catalog-${{ steps.month.outputs.value }}
-      - name: Select complete recent forecast queue (never a smaller smoke-test queue)
-        env:
-          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id || '' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          QUEUE="$(python - <<'PY'
-          import json
-          import os
-          from datetime import datetime,timezone,timedelta
-          from pathlib import Path
-          from zoneinfo import ZoneInfo
-
-          now=datetime.now(timezone.utc)
-          warsaw_day=now.astimezone(ZoneInfo("Europe/Warsaw")).date()
-          root=Path("frozen_source/queues")
-          candidates=[]
-          for path in root.glob("*/*.json"):
-              try:
-                  p=json.loads(path.read_text(encoding="utf-8"))
-                  if p.get("schema") != "github-models-fixture-queue-v1":
-                      continue
-                  stamp=datetime.fromisoformat(p["generated_at_utc"].replace("Z","+00:00"))
-                  # Do NOT spend monthly OddsPapi credits on yesterday's freeze.
-                  if (stamp.tzinfo is None or stamp.astimezone(ZoneInfo("Europe/Warsaw")).date() != warsaw_day
-                          or not 0 <= (now-stamp).total_seconds() <= 6*3600):
-                      continue
-                  rel=path.relative_to(root)
-                  if not (Path("frozen_source/frozen")/rel).is_file():
-                      continue
-                  if not (Path("frozen_source/markets")/rel).is_file():
-                      continue
-                  rows=p["fixtures"]
-                  if not isinstance(rows,list):
-                      continue
-                  future=0
-                  for row in rows:
-                      dt=datetime.fromisoformat(row["kickoff_utc"].replace("Z","+00:00"))
-                      if (dt.tzinfo is not None and dt>now+timedelta(minutes=5)
-                              and dt.astimezone(ZoneInfo("Europe/Warsaw")).date()==warsaw_day):
-                          future+=1
-                  if future:
-                      candidates.append((path.parent.name,future,stamp,path))
-              except (ValueError,KeyError,TypeError,OSError,AttributeError):
-                  continue
-          if not candidates:
-              raise SystemExit("ODDSPAPI_SOURCE_BLOCKED: no_fresh_warsaw_day_queue_with_unstarted_fixtures; no_paid_api_calls")
-          trigger=os.environ.get("TRIGGER_RUN_ID","").strip()
-          if trigger:
-              # Never join full A/B/C odds with a different (e.g. smoke) run.
-              matched=[r for r in candidates if r[3].stem==trigger]
-              if len(matched)!=1:
-                  raise SystemExit("ODDSPAPI_SOURCE_BLOCKED: triggered_abc_forecast_not_current; no_paid_api_calls")
-              best=matched[0]
-          else:
-              latest_day=max(row[0] for row in candidates)
-              eligible=(r for r in candidates if r[0]==latest_day)
-              best=max(eligible,key=lambda r:(r[1],r[2]))
-          print(best[3])
-          PY
-          )"
-          test -n "$QUEUE"
-          printf 'ODDSPAPI_INPUT_QUEUE=%s\n' "$QUEUE" >> "$GITHUB_ENV"
-          printf 'ODDSPAPI_INPUT_REL=%s\n' "${QUEUE#frozen_source/queues/}" >> "$GITHUB_ENV"
-          echo "SELECTED_FROZEN_QUEUE=$QUEUE"
-      - name: Verify exact forecast attempt and reserve one provider attempt for the Warsaw day
+      - name: Recheck the window and reserve one provider attempt for the Warsaw day
         env:
           GH_TOKEN: ${{ github.token }}
-          TRIGGER_ATTEMPT: ${{ github.event.workflow_run.run_attempt || '' }}
         run: |
           set -euo pipefail
-          mkdir -p reports/oddspapi_daily
-          args=()
-          if [[ -n "$TRIGGER_ATTEMPT" ]]; then
-            args+=(--attempt "$TRIGGER_ATTEMPT")
-          fi
-          (cd pipeline_controls
-           python -m tools.mm_odds_source --archive "$GITHUB_WORKSPACE/frozen_source" \
-             --relative "$ODDSPAPI_INPUT_REL" "${args[@]}" --out "$GITHUB_WORKSPACE/reports/oddspapi_daily/SOURCE_CYCLE.json"
-           python -m tools.mm_paid_claim odds "${ODDSPAPI_INPUT_REL%/*}")
+          cd pipeline_controls
+          python -m tools.mm_odds_source --check-queue "$GITHUB_WORKSPACE/$ODDSPAPI_INPUT_QUEUE"
+          python -m tools.mm_paid_claim odds "${ODDSPAPI_INPUT_REL%/*}"
       - name: Collect only Superbet.pl; up to nine league groups; quota hard stop 200/250
         env:
           ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY }}
@@ -152,14 +87,18 @@ jobs:
         run: |
           set -euo pipefail
           QUEUE="$ODDSPAPI_INPUT_QUEUE"
-          test -n "$QUEUE"
-          mkdir -p reports/oddspapi_daily
+          (cd pipeline_controls && python -m tools.mm_odds_source --check-queue "$GITHUB_WORKSPACE/$QUEUE")
           cp "$QUEUE" reports/oddspapi_daily/pitch_queue.json
           python -B -m github_models.oddspapi_collect \
             --queue "$QUEUE" \
             --catalog-cache "research_cache/${{ steps.month.outputs.value }}/markets.json" \
             --batches 3 \
             --output-dir reports/oddspapi_daily
+      - name: Install report generator
+        run: |
+          python -m pip install reportlab
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-dejavu-core poppler-utils
       - name: Compare exact markets against original frozen forecasts
         shell: bash
         run: |
@@ -177,6 +116,12 @@ jobs:
           test -s reports/oddspapi_daily/MULTIMODEL_V2_SUPERBET_MARKET.pdf
           pdfinfo reports/oddspapi_daily/MULTIMODEL_V2_SUPERBET_MARKET.pdf | grep 'Pages:'
           pdftotext reports/oddspapi_daily/MULTIMODEL_V2_SUPERBET_MARKET.pdf - | grep -q 'SUPERBET.PL'
+      - name: Checkout isolated SHADOW research code (no forecasts modified)
+        uses: actions/checkout@v4
+        with:
+          ref: codex/multimodel-v2
+          path: shadow_impl
+          persist-credentials: false
       - name: Read-only Superbet BTTS SHADOW overlay and missing-market report
         shell: bash
         continue-on-error: true

@@ -1,7 +1,7 @@
 """Exercise artifact joining, retry identity, and the paid boundary offline."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import shutil
@@ -149,6 +149,52 @@ class SplitIntegration(unittest.TestCase):
             (self.root/"markets"/relative).write_bytes(b"{}")
             with self.assertRaisesRegex(ValueError, "forecast_archive_mismatch:markets"):
                 mm_odds_source.attest(self.root, relative, 2)
+
+
+class OddsQueueWindowTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.archive = Path(directory.name)
+        self.relative = Path("2026-11-30/46503352673.json")
+        self.queue = self.archive / "queues" / self.relative
+        for section in ("queues", "frozen", "markets"):
+            path = self.archive / section / self.relative
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"{}")
+        self.payload = {
+            "schema": "github-models-fixture-queue-v1",
+            "generated_at_utc": "2026-11-30T20:15:39.674184+00:00",
+            "fixtures": [{"kickoff_utc": "2026-11-30T20:30:00Z"}, {"kickoff_utc": "2026-12-01T13:00:00Z"}],
+        }
+        self.queue.write_bytes(encode(self.payload))
+        self.last_eligible = datetime(2026, 11, 30, 20, 24, 59, tzinfo=timezone.utc)
+
+    def test_schedule_delay_consumes_the_kickoff_window(self):
+        self.assertEqual(mm_odds_source.select_queue(self.archive, 46503352673, self.last_eligible), self.relative)
+        for delay in (1, 195):
+            now = self.last_eligible + timedelta(seconds=delay)
+            with self.subTest(now=now), self.assertRaisesRegex(ValueError, "no_upcoming_fixtures_today"):
+                mm_odds_source.queue_window(self.queue, now)
+
+    def test_warsaw_midnight_invalidates_the_queue_before_utc_midnight(self):
+        now = datetime(2026, 11, 30, 23, 0, tzinfo=timezone.utc)
+        with self.assertRaisesRegex(ValueError, "queue_not_fresh_warsaw_day"):
+            mm_odds_source.queue_window(self.queue, now)
+
+    def test_same_day_queue_older_than_six_hours_is_rejected(self):
+        self.payload["generated_at_utc"] = "2026-11-30T10:00:00Z"
+        self.queue.write_bytes(encode(self.payload))
+        with self.assertRaisesRegex(ValueError, "queue_not_fresh_warsaw_day"):
+            mm_odds_source.queue_window(self.queue, self.last_eligible)
+
+    def test_triggered_run_cannot_fall_back_to_another_complete_archive(self):
+        self.assertEqual(mm_odds_source.select_queue(self.archive, None, self.last_eligible), self.relative)
+        with self.assertRaisesRegex(ValueError, "incomplete_forecast_archive"):
+            mm_odds_source.select_queue(self.archive, 46503352672, self.last_eligible)
+        (self.archive / "markets" / self.relative).unlink()
+        with self.assertRaisesRegex(ValueError, "incomplete_forecast_archive"):
+            mm_odds_source.select_queue(self.archive, 46503352673, self.last_eligible)
 
 
 class PaidClaimTests(unittest.TestCase):

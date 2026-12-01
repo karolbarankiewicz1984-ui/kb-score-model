@@ -201,11 +201,16 @@ class CurrentCycle(unittest.TestCase):
     def test_collector_day_gate_runs_before_paid_calls(self):
         root=Path(__file__).resolve().parents[1]
         y=(root/".github/workflows/oddspapi-daily.yml").read_text()
-        self.assertIn("warsaw_day",y)
-        self.assertIn("no_paid_api_calls",y)
-        self.assertIn("6*3600",y)
-        self.assertLess(y.index("Select complete recent forecast queue"), y.index("Collect only Superbet.pl"))
-        self.assertLess(y.index("no_paid_api_calls"),y.index("Collect only Superbet.pl"))
+        select = y.index("Select and attest the complete current forecast queue")
+        reserve = y.index("Recheck the window and reserve one provider attempt")
+        collect = y.index("Collect only Superbet.pl")
+        render = y.index("Install report generator")
+        self.assertLess(select, reserve)
+        self.assertLess(reserve, collect)
+        self.assertLess(collect, render)
+        self.assertIn('--attempt "${TRIGGER_ATTEMPT:?}"', y[select:reserve])
+        self.assertLess(y.index("--check-queue", reserve), y.index("tools.mm_paid_claim", reserve))
+        self.assertLess(y.index("--check-queue", collect), y.index("github_models.oddspapi_collect", collect))
 
     def test_independent_audit_and_three_day_workflows_are_readonly(self):
         root=Path(__file__).resolve().parents[1]
