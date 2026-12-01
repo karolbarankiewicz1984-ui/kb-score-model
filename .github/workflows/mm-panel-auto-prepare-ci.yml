@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - 'tools/panel_auto_prepare.py'
+      - 'tools/mm_paid_claim.py'
+      - 'tools/panel_prepare.py'
+      - 'tests/test_mm_abc_stage1.py'
+      - 'ops/abc-watchdog/**'
+      - '.github/workflows/github-models-v2-daily-audit.yml'
+      - '.github/workflows/oddspapi-daily.yml'
       - 'tests/test_panel_auto_prepare.py'
       - '.github/workflows/mm-panel-auto-prepare-ci.yml'
 permissions:
@@ -19,3 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_panel_auto_prepare.py -v
+      - name: ABC and OddsPapi daily guards (offline)
+        run: python -m unittest discover -s tests -p test_mm_abc_stage1.py -v
+      - name: ABC watchdog safety (offline Node test)
+        run: node --test ops/abc-watchdog/worker.test.mjs
