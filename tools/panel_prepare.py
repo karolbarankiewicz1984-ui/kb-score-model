@@ -17,8 +17,8 @@ ROLES={
     "odds":(".github/workflows/oddspapi-daily.yml","oddspapi-daily"),
     "audit":(".github/workflows/oddspapi-audit.yml","oddspapi-rolling-audit"),
 }
-def api(path):
-    return json.loads(subprocess.check_output(["gh","api",path]))
+def api(path, *args):
+    return json.loads(subprocess.check_output(["gh", "api", path, *args]))
 def select(role, run, artifacts):
     workflow,name=ROLES[role]
     if run.get("path")!=workflow or run.get("head_branch")!="main" or run.get("status")!="completed" or run.get("conclusion")!="success":

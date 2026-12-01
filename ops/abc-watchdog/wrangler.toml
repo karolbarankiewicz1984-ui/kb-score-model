@@ -1,0 +1,12 @@
+name = "multimodel-abc-watchdog"
+main = "worker.mjs"
+compatibility_date = "2026-11-20"
+workers_dev = false
+preview_urls = false
+
+[vars]
+ABC_WATCHDOG_MODE = "off"
+
+[triggers]
+# 08:43 Europe/Warsaw: code admits only the matching DST slot.
+crons = ["43 6 * * *", "43 7 * * *"]
