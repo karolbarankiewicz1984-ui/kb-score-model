@@ -77,9 +77,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cd pipeline_controls
-          python -m tools.mm_odds_source --check-queue "$GITHUB_WORKSPACE/$ODDSPAPI_INPUT_QUEUE"
-          python -m tools.mm_paid_claim odds "${ODDSPAPI_INPUT_REL%/*}"
+          day="${ODDSPAPI_INPUT_REL%/*}"
+          (cd pipeline_controls
+           python -m tools.mm_odds_source --check-queue "$GITHUB_WORKSPACE/$ODDSPAPI_INPUT_QUEUE"
+           python -m tools.mm_paid_claim odds "$day")
+          echo "ODDS_CLAIM_DAY=$day" >> "$GITHUB_ENV"
       - name: Collect only Superbet.pl; up to nine league groups; quota hard stop 200/250
         env:
           ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY }}
@@ -87,6 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           QUEUE="$ODDSPAPI_INPUT_QUEUE"
+          test "$ODDS_CLAIM_DAY" = "$(TZ=Europe/Warsaw date +%F)"
           (cd pipeline_controls && python -m tools.mm_odds_source --check-queue "$GITHUB_WORKSPACE/$QUEUE")
           cp "$QUEUE" reports/oddspapi_daily/pitch_queue.json
           python -B -m github_models.oddspapi_collect \

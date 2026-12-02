@@ -8,6 +8,7 @@ on:
       - 'tools/mm_*.py'
       - 'ops/abc-watchdog/**'
       - 'github_models/panel_export.py'
+      - 'tests/test_mm_abc_stage1.py'
       - 'tests/test_panel_auto_prepare.py'
       - 'tests/test_panel_private_sync.py'
       - 'tests/test_mm_split_*.py'
@@ -31,6 +32,6 @@ jobs:
           python-version: '3.12'
       - run: >-
           python -m unittest -v tests.test_panel_auto_prepare tests.test_panel_private_sync
-          tests.test_mm_split_handoff tests.test_mm_split_integration
+          tests.test_mm_abc_stage1 tests.test_mm_split_handoff tests.test_mm_split_integration
       - name: ABC watchdog safety (offline Node test)
         run: node --test ops/abc-watchdog/worker.test.mjs

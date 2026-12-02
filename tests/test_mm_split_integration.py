@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import shutil
-from subprocess import CalledProcessError
+from subprocess import CalledProcessError, run
 import tempfile
 from threading import Lock
 import unittest
@@ -226,6 +226,26 @@ class PaidClaimTests(unittest.TestCase):
 
 
 class ReadinessEventTest(unittest.TestCase):
+    def test_dispatch_verification_requests_only_a_private_dry_run(self):
+        script = run_block("- name: Verify the dispatch credential with a private dry run", "mm-publication-ready.yml")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            arguments = root / "arguments.txt"
+            client = root / "gh"
+            client.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGUMENTS"\n')
+            client.chmod(0o700)
+            env = {"PATH": f"{root}:{os.defpath}", "ARGUMENTS": str(arguments), "GH_TOKEN": ""}
+            missing = run(["bash", "-c", script], env=env, capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertFalse(arguments.exists())
+            verified = run(["bash", "-c", script], env=env | {"GH_TOKEN": "test-secret"}, capture_output=True, text=True, check=True)
+            self.assertEqual(arguments.read_text().splitlines(), [
+                "api", "--method", "POST",
+                "repos/karolbarankiewicz1984-ui/multimodel-private-sync/actions/workflows/publish-panel.yml/dispatches",
+                "-f", "ref=main", "-F", "inputs[publish]=false",
+            ])
+            self.assertEqual(verified.stdout.strip(), "DISPATCH_VERIFICATION_ACCEPTED")
+
     def test_missing_audit_and_duplicate_event_do_not_dispatch(self):
         block = run_block("- name: Join and validate existing sources", "mm-publication-ready.yml")
         script = block.split("python - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]

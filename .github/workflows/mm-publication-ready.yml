@@ -7,25 +7,45 @@ on:
       - 'MultiModel historical A/B/C and SHADOW audit'
     types: [completed]
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   actions: read
   contents: write
 
-concurrency:
-  group: mm-publication-readiness
-  cancel-in-progress: false
-
 jobs:
+  verify-dispatch:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      vars.MM_EVENT_PUBLICATION_ENABLED != 'true'
+    environment: mm-publication-dispatch
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the dispatch credential with a private dry run
+        env:
+          GH_TOKEN: ${{ secrets.MM_PRIVATE_PUBLISH_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          gh api --method POST repos/karolbarankiewicz1984-ui/multimodel-private-sync/actions/workflows/publish-panel.yml/dispatches \
+            -f ref=main -F 'inputs[publish]=false' >/dev/null
+          echo 'DISPATCH_VERIFICATION_ACCEPTED'
+
   notify:
     if: >-
-      vars.MM_EVENT_PUBLICATION_ENABLED == 'true' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
+      vars.MM_EVENT_PUBLICATION_ENABLED == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       (github.event.workflow_run.path == '.github/workflows/oddspapi-daily.yml' ||
        github.event.workflow_run.path == '.github/workflows/oddspapi-audit.yml' ||
        github.event.workflow_run.path == '.github/workflows/mm-split-audit.yml')
     environment: mm-publication-dispatch
+    concurrency:
+      group: mm-publication-readiness
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -86,12 +86,12 @@ jobs:
           import os
           from datetime import datetime, timezone
           from zoneinfo import ZoneInfo
+          at = datetime.now(timezone.utc)
+          day = at.astimezone(ZoneInfo("Europe/Warsaw")).date().isoformat()
+          if day != os.environ["CLAIM_DAY"]:
+              raise SystemExit("forecast_collected_across_warsaw_midnight")
           with open(os.environ["GITHUB_ENV"], "a") as output:
-              at=datetime.now(timezone.utc)
-              day=str(at.astimezone(ZoneInfo("Europe/Warsaw")).date())
-              if day != os.environ["CLAIM_DAY"]:
-                  raise SystemExit("forecast_collected_across_warsaw_midnight")
-              output.write("FROZEN_AT="+at.isoformat()+"\nFORECAST_DAY="+day+"\n")
+              output.write(f"FROZEN_AT={at.isoformat()}\nFORECAST_DAY={day}\n")
           PY
       - name: Generate independent forecasts for upcoming fixtures
         shell: bash

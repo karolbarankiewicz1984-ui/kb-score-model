@@ -7,10 +7,14 @@
 
 ## Kolejność i odbiór
 
-1. Zaliczyć CI na aktualnym PR #100, prywatny preflight i pozostałe bramki MULTIMODEL_SPLIT_DESIGN.md. Nie aktywować Worker wcześniej; aktualny main nie chroni kolekcji.
+1. Etap 1 niezależny od publikacji: zaliczyć CI osobnego PR zabezpieczającego oba istniejące workflow, bez zmiany formatu danych. Przed scaleniem potwierdzić MM_COLLECTION_ENABLED=false i brak aktywnych lub oczekujących starych zadań; wyłączyć stare dwa workflow w UI na czas migracji, ponieważ zdarzenie już w kolejce może używać starego SHA. Zachować rezerwacje i nie wznawiać kolekcji w dniu przełączenia. Po scaleniu sprawdzić chronioną wersję main, nadal false; w kolejnym dniu, po potwierdzeniu braku starego zadania, przywrócić workflow i normalną kolekcję. Nie aktywować Worker wcześniej. Pozostałe warunki PR #100 i preflight nie są zniesione dla zmian publikacji.
 2. Sprawdzić dostępność Cloudflare Workers Free i wolnych Cron Trigger w ramach bieżącego planu; nie zwiększać planu ani budżetu. Utworzyć osobny Worker z katalogu ops/abc-watchdog, bez publicznych routes i bez workers.dev. Domyślna konfiguracja ABC_WATCHDOG_MODE=off. Nie uruchamiać deploymentu w ramach CI.
 3. Po wdrożeniu chronionego ABC na main ustawić observe. Weryfikować logi na rzeczywistej dacie (w tym czas wykonania i limity Free), sprawdzić, że nie ma żadnego POST. Jeśli cron GitHub zadziałał, oczekiwany status existing_today_run / existing_active_run / paid_attempt_reserved. Jeśli nie, oczekiwany would_dispatch.
-4. Dopiero po odbiorze P0, kontroli budżetu i potwierdzonym observe zapisać osobny token o ograniczonym dostępie i ustawić dispatch. W normalnej dobie sprawdzić run ABC, jedną rezerwację forecast i jedną odds, brak ponowień, aktualne kursy i zapis R2. Nie uruchamiać sztucznej dodatkowej kolekcji. W razie niepewnego dispatch sprawdzić historię ręcznie, nie powtarzać żądania.
+4. Dopiero po odbiorze zabezpieczenia etapu 1, kontroli budżetu i potwierdzonym observe zapisać osobny token o ograniczonym dostępie i ustawić dispatch. W normalnej dobie sprawdzić run ABC, jedną rezerwację forecast i jedną odds, brak ponowień, aktualne kursy i zapis R2. Nie uruchamiać sztucznej dodatkowej kolekcji. W razie niepewnego dispatch sprawdzić historię ręcznie, nie powtarzać żądania.
 5. Rollback: off i usunąć oba Cron Trigger (bez naruszania istniejącego harmonogramu), odwołać token jeżeli zegar zostaje usunięty. Zachować rezerwacje i poprzednie R2.
 
 Test lokalny: node --test ops/abc-watchdog/worker.test.mjs. Testy nie wywołują GitHub, dostawców ani R2; CI tylko offline.
+
+## Granica etapu 1
+
+Tryb łączony ABC/audyt i stary kontrakt artefaktów pozostają. PR #100 należy później zaktualizować o main, rozwiązać nakładanie plików oraz odtworzyć pełne CI i prywatny preflight przed wdrożeniem publikacji. Nie scalaj PR #100 przed spełnieniem tych warunków. Zegar nie wymaga prywatnego wydawcy ani nowego zapisu R2, ale nie rozwiązuje samodzielnie pozostałych błędów P0.
