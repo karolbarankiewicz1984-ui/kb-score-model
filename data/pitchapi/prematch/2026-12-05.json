@@ -1,11 +1,11 @@
 {
   "schema": "pitchapi-prematch-context-v1",
   "target_date": "2026-12-05",
-  "snapshot_utc": "2026-12-03T03:48:41.136884+00:00",
+  "snapshot_utc": "2026-12-03T18:49:48.536935+00:00",
   "source": "PitchAPI",
-  "available_upcoming": 157,
+  "available_upcoming": 160,
   "fixtures_collected": 80,
-  "fixtures_with_both_sides_sufficient": 73,
+  "fixtures_with_both_sides_sufficient": 72,
   "league_errors": [],
   "fixtures": [
     {
@@ -5710,6 +5710,33 @@
       "both_sides_sufficient": true
     },
     {
+      "pitch_match_id": "m_3moUEV",
+      "league": "K League 2",
+      "league_id": "l_271pqa",
+      "home": "Seoul E-Land",
+      "away": "Daegu",
+      "kickoff_utc": "2026-12-05T07:30:00Z",
+      "home_recent": {
+        "complete_samples": 0,
+        "requested_samples": 5,
+        "data_quality": "insufficient",
+        "mean_xg_for": null,
+        "mean_xg_against": null,
+        "source_match_ids": [],
+        "samples": []
+      },
+      "away_recent": {
+        "complete_samples": 0,
+        "requested_samples": 5,
+        "data_quality": "insufficient",
+        "mean_xg_for": null,
+        "mean_xg_against": null,
+        "source_match_ids": [],
+        "samples": []
+      },
+      "both_sides_sufficient": false
+    },
+    {
       "pitch_match_id": "m_0MudMC",
       "league": "A-League",
       "league_id": "l_4MPd7x",
@@ -7476,93 +7503,6 @@
         ]
       },
       "both_sides_sufficient": false
-    },
-    {
-      "pitch_match_id": "m_0ndesf",
-      "league": "Ligat ha'Al",
-      "league_id": "l_16Sq13",
-      "home": "Maccabi Tel Aviv",
-      "away": "Ironi Tiberias",
-      "kickoff_utc": "2026-12-05T13:00:00Z",
-      "home_recent": {
-        "complete_samples": 3,
-        "requested_samples": 5,
-        "data_quality": "sufficient",
-        "mean_xg_for": 3.293,
-        "mean_xg_against": 0.99,
-        "source_match_ids": [
-          "m_1QjVxk",
-          "m_0VrzX1",
-          "m_38KVNT"
-        ],
-        "samples": [
-          {
-            "match_id": "m_1QjVxk",
-            "kickoff_utc": "2026-12-01T18:00:00Z",
-            "xg_for": 3.39,
-            "xg_against": 0.48
-          },
-          {
-            "match_id": "m_0VrzX1",
-            "kickoff_utc": "2026-11-06T12:00:00Z",
-            "xg_for": 3.14,
-            "xg_against": 1.91
-          },
-          {
-            "match_id": "m_38KVNT",
-            "kickoff_utc": "2026-10-24T16:30:00Z",
-            "xg_for": 3.35,
-            "xg_against": 0.58
-          }
-        ]
-      },
-      "away_recent": {
-        "complete_samples": 5,
-        "requested_samples": 5,
-        "data_quality": "sufficient",
-        "mean_xg_for": 1.156,
-        "mean_xg_against": 2.506,
-        "source_match_ids": [
-          "m_3pb6Md",
-          "m_00BQKb",
-          "m_1Lnha0",
-          "m_1A5yul",
-          "m_2sWIOf"
-        ],
-        "samples": [
-          {
-            "match_id": "m_3pb6Md",
-            "kickoff_utc": "2026-12-01T17:30:00Z",
-            "xg_for": 1.69,
-            "xg_against": 1.25
-          },
-          {
-            "match_id": "m_00BQKb",
-            "kickoff_utc": "2026-11-28T16:00:00Z",
-            "xg_for": 0.38,
-            "xg_against": 1.33
-          },
-          {
-            "match_id": "m_1Lnha0",
-            "kickoff_utc": "2026-11-07T17:30:00Z",
-            "xg_for": 1.43,
-            "xg_against": 1.86
-          },
-          {
-            "match_id": "m_1A5yul",
-            "kickoff_utc": "2026-10-31T16:00:00Z",
-            "xg_for": 0.56,
-            "xg_against": 3.68
-          },
-          {
-            "match_id": "m_2sWIOf",
-            "kickoff_utc": "2026-10-24T16:00:00Z",
-            "xg_for": 1.72,
-            "xg_against": 4.41
-          }
-        ]
-      },
-      "both_sides_sufficient": true
     }
   ],
   "model_effect": "NONE",
