@@ -181,7 +181,7 @@ class CurrentCycle(unittest.TestCase):
             src=work/"reports/github_models/queues"/(str(local)+".json")
             src.parent.mkdir(parents=True)
             src.write_text(json.dumps(q),encoding="utf-8")
-            env=dict(os.environ,FROZEN_AT=now.isoformat())
+            env=dict(os.environ,FROZEN_AT=now.isoformat(),FORECAST_DAY=str(local))
             run=subprocess.run([sys.executable,"-c",script],env=env,cwd=folder,
                                text=True,capture_output=True)
             self.assertEqual(run.returncode,0,run.stderr+run.stdout)
@@ -193,7 +193,7 @@ class CurrentCycle(unittest.TestCase):
             q["generated_at_utc"]=prior.isoformat()
             src.write_text(json.dumps(q),encoding="utf-8")
             stale=subprocess.run([sys.executable,"-c",script],cwd=folder,
-                                 env=dict(os.environ,FROZEN_AT=prior.isoformat()),
+                                 env=dict(env,FROZEN_AT=prior.isoformat()),
                                  text=True,capture_output=True)
             self.assertNotEqual(stale.returncode,0)
             self.assertIn("ABC_SOURCE_BLOCKED",stale.stderr+stale.stdout)
@@ -201,11 +201,16 @@ class CurrentCycle(unittest.TestCase):
     def test_collector_day_gate_runs_before_paid_calls(self):
         root=Path(__file__).resolve().parents[1]
         y=(root/".github/workflows/oddspapi-daily.yml").read_text()
-        self.assertIn("warsaw_day",y)
-        self.assertIn("no_paid_api_calls",y)
-        self.assertIn("6*3600",y)
-        self.assertLess(y.index("Select complete recent forecast queue"), y.index("Collect only Superbet.pl"))
-        self.assertLess(y.index("no_paid_api_calls"),y.index("Collect only Superbet.pl"))
+        select = y.index("Select and attest the complete current forecast queue")
+        reserve = y.index("Recheck the window and reserve one provider attempt")
+        collect = y.index("Collect only Superbet.pl")
+        render = y.index("Install report generator")
+        self.assertLess(select, reserve)
+        self.assertLess(reserve, collect)
+        self.assertLess(collect, render)
+        self.assertIn('--attempt "${TRIGGER_ATTEMPT:?}"', y[select:reserve])
+        self.assertLess(y.index("--check-queue", reserve), y.index("tools.mm_paid_claim", reserve))
+        self.assertLess(y.index("--check-queue", collect), y.index("github_models.oddspapi_collect", collect))
 
     def test_independent_audit_and_three_day_workflows_are_readonly(self):
         root=Path(__file__).resolve().parents[1]

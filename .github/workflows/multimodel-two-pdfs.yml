@@ -3,6 +3,7 @@ on:
   workflow_run:
     workflows:
       - 'MULTIMODEL V2 - Superbet OddsPapi market layer (daily)'
+      - 'MultiModel historical A/B/C and SHADOW audit'
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -28,7 +29,8 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_branch == 'main'))
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -55,7 +57,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_ODDS_RUN: ${{ github.event.workflow_run.id || '' }}
+          SOURCE_ODDS_RUN: ${{ github.event.workflow_run.path == '.github/workflows/oddspapi-daily.yml' && github.event.workflow_run.id || '' }}
+          SOURCE_ODDS_ATTEMPT: ${{ github.event.workflow_run.path == '.github/workflows/oddspapi-daily.yml' && github.event.workflow_run.run_attempt || '' }}
         run: |
           set -euo pipefail
           if [[ -n "$SOURCE_ODDS_RUN" ]]; then
@@ -65,7 +68,23 @@ jobs:
           fi
           test -n "$run_id" && test "$run_id" != "null"
           mkdir -p input/odds
-          gh run download "$run_id" --repo "$GITHUB_REPOSITORY"             --name oddspapi-daily --dir input/odds
+          python - "$run_id" "$SOURCE_ODDS_ATTEMPT" <<'PYODDS'
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+          from github_models.panel_export import inspect_zip
+          from tools.panel_prepare import fetch
+
+          bundle = Path("input/odds.zip")
+          attempt = int(sys.argv[2]) if sys.argv[2] else None
+          fetch("odds", int(sys.argv[1]), bundle, attempt=attempt)
+          with ZipFile(bundle) as source:
+              inspect_zip(source)
+              for name in ("pitch_queue.json", "market_overlay.json", "collection.json",
+                           "market_gaps.json", "market_health.json", "SHADOW_SUPERBET_OVERLAY.json"):
+                  if name in source.namelist():
+                      (Path("input/odds") / name).write_bytes(source.read(name))
+          PYODDS
           test -s input/odds/pitch_queue.json
           test -s input/odds/market_overlay.json
           echo "SOURCE_ODDSPAPI_RUN=$run_id" >> "$GITHUB_ENV"
@@ -79,9 +98,35 @@ jobs:
           )"
           echo "INPUT_DAY=$day" >> "$GITHUB_ENV"
 
+      - name: Resolve exact forecast and completed historical audit
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from tools.mm_report_inputs import copy_inputs
+
+          try:
+              run = copy_inputs(Path("input/odds.zip"), Path("input/abc"), datetime.now(timezone.utc))
+          except ValueError as exc:
+              waiting = {"waiting_for_split_audit", "no_current_warsaw_day_odds", "missing_successful_runs"}
+              if os.environ["GITHUB_EVENT_NAME"] != "workflow_run" or str(exc) not in waiting:
+                  raise
+              print(f"Waiting for complete Warsaw-day sources: {exc}")
+          else:
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  output.write("ready=true\n")
+              with open(os.environ["GITHUB_ENV"], "a") as output:
+                  output.write(f"SOURCE_ABC_RUN={run}\n")
+          PY
+
       # Deliberately fail CLOSED if a push/manual run selected yesterday's last
       # successful OddsPapi artifact; never publish an old date as today's picks.
       - name: Validate fresh Warsaw-day queue and market snapshot before any PDF
+        if: steps.resolve.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -90,38 +135,8 @@ jobs:
             --market input/odds/market_overlay.json \
             --day "$INPUT_DAY" --output input/odds/current_window.json
 
-      - name: Retrieve exact A/B/C and SHADOW archive matching Superbet queue
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          found=0
-          while IFS= read -r run_id; do
-            [[ -z "$run_id" ]] && continue
-            artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts"               --jq '.artifacts[] | select(.expired == false and (.name | startswith("github-models-v2-abc-complete-"))) | .name' | head -n 1)"
-            [[ -z "$artifact" ]] && continue
-            mkdir -p "candidates/$run_id"
-            if ! gh run download "$run_id" --repo "$GITHUB_REPOSITORY"               --name "$artifact" --dir "candidates/$run_id"; then
-              echo "::warning::Cannot download ABC archive for run $run_id"
-              continue
-            fi
-            abc_queue="candidates/$run_id/reports/github_models/queues/$INPUT_DAY.json"
-            if [[ -s "$abc_queue" ]] && cmp -s "$abc_queue" input/odds/pitch_queue.json; then
-              mv "candidates/$run_id" input/abc
-              found=1
-              echo "SOURCE_ABC_RUN=$run_id" >> "$GITHUB_ENV"
-              break
-            fi
-          done < <(gh run list --repo "$GITHUB_REPOSITORY"             --workflow github-models-v2-daily-audit.yml --status success             --limit 15 --json databaseId --jq '.[].databaseId')
-          if [[ "$found" != 1 ]]; then
-            echo "::error::No exact ABC/SHADOW archive matches frozen Superbet source"
-            exit 1
-          fi
-          test -s "input/abc/reports/github_models/filters/ABC_$INPUT_DAY.json"
-          test -s "input/abc/reports/github_models/shadow/$INPUT_DAY.json"
-
       - name: Retrieve latest independent bookmaker settlement audit
+        if: steps.resolve.outputs.ready == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -134,6 +149,7 @@ jobs:
           fi
 
       - name: Freeze eligible shots SHADOW before kickoff
+        if: steps.resolve.outputs.ready == 'true'
         id: shots
         continue-on-error: true
         run: |
@@ -144,7 +160,7 @@ jobs:
 
       - name: Archive independent shots snapshot
         id: shots_archive
-        if: steps.shots.outcome == 'success'
+        if: steps.resolve.outputs.ready == 'true' && (steps.shots.outcome == 'success')
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -154,6 +170,7 @@ jobs:
           retention-days: 90
 
       - name: Retrieve prior prospective shots and score independent results
+        if: steps.resolve.outputs.ready == 'true'
         id: shots_audit
         continue-on-error: true
         env:
@@ -186,6 +203,7 @@ jobs:
             --index input/shots/index.json --output input/shots/audit.json
 
       - name: Archive shots settlement evidence
+        if: steps.resolve.outputs.ready == 'true'
         id: shots_audit_archive
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -198,7 +216,7 @@ jobs:
       # Shots must never block the existing two PDFs, but an optional failure
       # must also never silently appear to the operator as a healthy shots run.
       - name: Record independent shots health and source blockers
-        if: always()
+        if: steps.resolve.outputs.ready == 'true' && (always())
         shell: bash
         env:
           SHOTS_FREEZE_OUTCOME: ${{ steps.shots.outcome }}
@@ -278,7 +296,7 @@ jobs:
           PYHEALTH
 
       - name: Preserve shots health JSON (not an extra PDF)
-        if: always()
+        if: steps.resolve.outputs.ready == 'true' && (always())
         uses: actions/upload-artifact@v4
         with:
           name: multimodel-shots-health
@@ -287,6 +305,7 @@ jobs:
           retention-days: 90
 
       - name: Compose exactly two user-facing PDFs for today
+        if: steps.resolve.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -300,6 +319,7 @@ jobs:
           echo "Exactly two published PDF files. All underlying technical archives remain untouched."
 
       - name: Validate read-only market rollout observation
+        if: steps.resolve.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -317,6 +337,7 @@ jobs:
           print('MARKET_ROLLOUT_PRICED='+str(c.get('priced_rows')))
           PY
       - name: Preserve technical rollout evidence separately (no third user PDF)
+        if: steps.resolve.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: multimodel-market-rollout-evidence
@@ -325,6 +346,7 @@ jobs:
           retention-days: 90
 
       - name: Recheck report at publication time; refuse started or stale matches
+        if: steps.resolve.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -346,7 +368,7 @@ jobs:
           PUBLISH_GUARD
 
       - name: Publish only two PDFs in one artifact
-        if: success()
+        if: steps.resolve.outputs.ready == 'true' && (success())
         uses: actions/upload-artifact@v4
         with:
           name: multimodel-final-two-pdfs

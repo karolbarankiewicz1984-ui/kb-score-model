@@ -6,6 +6,7 @@ import {syncLatest} from './sync.ts';
 import type {Fixture,LinkRow,Snapshot} from './types.ts';
 import {marketIndex, marketLabel, selectionLabel, filterResearch, researchGroups} from './markets.ts';
 import {MatchDetail} from './match-detail.tsx';
+import {sourceFreshness, warsawTime} from './freshness.ts';
 import './style.css';
 
 const dateFormat=new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -21,6 +22,27 @@ type Tab='start'|'matches'|'research'|'audit'|'more';
 const tabs:[Tab,string,string][]=[['start','⌂','Start'],['matches','▤','Mecze'],['research','◈','Badania'],['audit','▥','Audyt'],['more','⋯','Więcej']];
 function Section({title,children}:{title:string;children:React.ReactNode}){return <section className="card"><h2>{title}</h2>{children}</section>;}
 function Metric({label,value}:{label:string;value:React.ReactNode}){return <div className="metric"><span>{label}</span><strong>{value}</strong></div>;}
+function SnapshotFreshness({snapshot}:{snapshot:Snapshot}){
+ const [now,setNow]=useState(Date.now);
+ useEffect(()=>{
+  const refresh=()=>setNow(Date.now());
+  const timer=window.setInterval(refresh,30_000);
+  document.addEventListener('visibilitychange',refresh);
+  return ()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+ },[]);
+ const {forecast,odds:quotes,audit}=useMemo(()=>sourceFreshness(snapshot,now),[snapshot,now]);
+ return <section className="notice historical" aria-labelledby="source-freshness">
+  <h2 id="source-freshness">Aktualność pakietu</h2>
+  <dl className="source-freshness">
+   {([['Prognozy',forecast],['Kursy archiwalne',quotes],['Audyt',audit]] as const).map(([label,item])=><div key={label}>
+    <dt>{label}</dt>
+    <dd>{item.status}{item.since!==undefined&&<small>{warsawTime.format(item.since)}
+     {item.until!==undefined&&item.until!==item.since&&<> – {warsawTime.format(item.until)}</>}</small>}</dd>
+   </div>)}
+  </dl>
+  <small>Daty źródeł w czasie Warszawy. Kursy zarejestrowano przed meczem.</small>
+ </section>;
+}
 function Row({r}:{r:LinkRow}){return <article className="forecast"><div><strong>{selection(r)}</strong><small>{r.lane==='ABC'?'Wariant '+r.variant:'SHADOW'} · {r.model}</small><small>Surowe p: {pct(r.probability)} · ocena: brak</small>{r.quote&&<small>Superbet · {dt(r.quote.captured_at_utc)}</small>}</div><div className="right"><strong>{r.quote?odds(r.quote.price):'—'}</strong><small>{quoteStatus[r.quote_status]||r.quote_status}</small></div></article>;}
 function App(){
  const [s,setS]=useState<Snapshot|null>(null),[tab,setTab]=useState<Tab>('start'),[busy,setBusy]=useState(true),[message,setMessage]=useState(''),[error,setError]=useState(false),[selected,setSelected]=useState<string|null>(null),[query,setQuery]=useState(''),[date,setDate]=useState('all'),[kind,setKind]=useState('all'),[lane,setLane]=useState('all'),[quoteMode,setQuoteMode]=useState<'priced'|'all'|'missing'>('priced'),[minP,setMinP]=useState(0),[minOdds,setMinOdds]=useState(1.2),[line,setLine]=useState('all'),[league,setLeague]=useState('all'),[preview,setPreview]=useState(true),[limit,setLimit]=useState(30);
@@ -47,7 +69,7 @@ function App(){
  <input ref={file} type="file" accept=".zip,application/zip" hidden onChange={e=>void load(e.target.files?.[0])}/>
  {message&&<div role="status" className={error?'notice error':'notice'}>{message}</div>}
  {busy&&<div role="status" className="notice">Odczyt lub weryfikacja danych…</div>}
- {s&&<div className="notice historical"><strong>Migawka archiwalna, nie oferta na żywo.</strong><small>Prognozy: {dt(s.manifest.forecast_cutoff_utc)} · Audyt: {dt(s.manifest.audit_as_of_utc)}</small></div>}
+ {s&&<SnapshotFreshness snapshot={s}/>}
  {fixture&&s?<><button className="secondary" onClick={()=>setSelected(null)}>← Wróć</button><MatchDetail fixture={fixture} cutoff={s.manifest.forecast_cutoff_utc} raw={index.raw.get(fixture.fixture_id)||[]} candidates={rowsById.get(fixture.fixture_id)||[]} blockers={index.blockers.get(fixture.fixture_id)||[]} evidence={index.evidence.get(fixture.fixture_id)||[]} renderRow={r=><Row r={r} key={JSON.stringify(r.forecast_identity)}/>}/></>:<>
  {tab==='start'&&<><Section title="Dane na telefonie"><p>Pobierz ostatni prywatnie opublikowany pakiet. Dane pozostają na tym urządzeniu; synchronizacja nie uruchamia prognoz ani dostawców API.</p><button className="primary" disabled={busy} onClick={()=>void sync()}>Pobierz dane</button><a className="secondary" href="/api/panel/session" target="_blank" rel="noreferrer">Zaloguj / sprawdź sesję</a><button className="secondary" disabled={busy} onClick={()=>file.current?.click()}>Importuj pakiet ZIP (awaryjnie)</button><small>Synchronizacja wymaga skonfigurowanego prywatnego hostingu HTTPS. Na lokalnym podglądzie korzystaj z ZIP.</small><small>{s?'Ostatni import: '+dt(s.importedAt):'Nie zaimportowano jeszcze danych.'}</small></Section>
  {s&&<><div className="metrics"><Metric label="Spotkania" value={s.fixtures.length}/><Metric label="Pozycje badawcze" value={s.rows.length}/><Metric label="Kursy archiwalne ≥ 1,20" value={s.rows.filter(r=>r.quote_status==='archived_research_quote').length}/><Metric label="Różne rozliczone mecze" value={ready?.distinct_fixtures_used_for_gate}/></div><Section title="TOP prognozy"><p>Widok zablokowany: brak zatwierdzonej oceny 67/100. Prawdopodobieństwo nie zastępuje oceny jakości.</p><button className="secondary" onClick={()=>change('research')}>Otwórz widok badawczy</button></Section><Section title="Terminarz">{index.partialDates.length>0&&<p className="muted">Niepełna kolejka: {index.partialDates.join(", ")}. Brak pozycji nie oznacza braku spotkań.</p>}{index.missingDates.length>0&&<p className="muted">Brak lub błąd źródła: {index.missingDates.join(", ")}</p>}<div className="date-grid">{dates.map(d=><button className="secondary" key={d} onClick={()=>{setDate(d);change('matches');}}>{d}<small>{s.fixtures.filter(f=>day(f.kickoff_utc)===d).length} spotkań</small></button>)}</div></Section></>}

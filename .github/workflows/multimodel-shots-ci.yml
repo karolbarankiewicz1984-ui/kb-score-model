@@ -26,6 +26,7 @@ jobs:
       - name: Install report dependencies
         run: |
           python -m pip install 'reportlab>=4,<5'
+          sudo apt-get update -qq
           sudo apt-get install -y -qq fonts-dejavu-core poppler-utils
       - name: Run MultiModel tests
         run: python -B -m unittest discover -s tests -p 'test_multimodel*.py' -v

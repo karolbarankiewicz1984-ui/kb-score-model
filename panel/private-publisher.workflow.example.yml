@@ -1,14 +1,21 @@
 # COPY ONLY to .github/workflows/publish-panel.yml in a PRIVATE repository.
 # Never activate in the public engine repository.
-# Replace ENGINE_COMMIT with the reviewed immutable main commit after merge.
+# Pin the immutable reviewed commit containing the split-aware reader.
 name: Private MultiModel snapshot
 on:
+  schedule:
+    - cron: '47 10 * * *'
+    - cron: '47 19 * * *'
   workflow_dispatch:
     inputs:
       publish:
         description: 'Publish validated current snapshot to private R2'
         type: boolean
         default: false
+      expected_day:
+        description: 'Warsaw day supplied by the validated source event (YYYY-MM-DD)'
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -16,31 +23,67 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
-    if: github.event.repository.private && github.ref == 'refs/heads/main'
+    if: >-
+      github.event.repository.private && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' ||
+       (vars.MM_PUBLICATION_ENABLED == 'true' &&
+        (vars.MM_EVENT_PRIMARY != 'true' || github.event.schedule == '47 19 * * *'))) &&
+      (!inputs.expected_day || (vars.MM_EVENT_PRIMARY == 'true' && vars.MM_PUBLICATION_ENABLED == 'true' && inputs.publish))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           repository: karolbarankiewicz1984-ui/kb-score-model
-          ref: ENGINE_COMMIT
+          ref: __REVIEWED_ENGINE_SHA__
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Validate selector
-        run: python -m unittest discover -s tests -p test_panel_auto_prepare.py -v
+      - name: Refuse publication before owner activation
+        if: (inputs.publish || github.event_name == 'schedule') && vars.MM_PUBLICATION_ENABLED != 'true'
+        run: |
+          echo "Publication disabled; complete access checks and configure the activation variable."
+          exit 1
       - name: Prepare existing frozen artifacts only
+        id: prepare
         env:
           GH_TOKEN: ${{ secrets.MM_SOURCE_ACTIONS_READ_TOKEN }}
-        run: python -m tools.panel_auto_prepare --out "$RUNNER_TEMP/latest.zip"
+          EXPECTED_DAY: ${{ inputs.expected_day || '' }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime
+          from pathlib import Path
+          from tools.panel_auto_prepare import WAITING, WARSAW, prepare
+
+          expected = os.environ.get("EXPECTED_DAY", "")
+          today = datetime.now(WARSAW).date().isoformat()
+          automatic = os.environ["GITHUB_EVENT_NAME"] == "schedule" or bool(expected)
+          ready = "false"
+          if expected and expected != today:
+              print("Publication request is for another Warsaw day.")
+          else:
+              try:
+                  ids = prepare(Path(os.environ["RUNNER_TEMP"]) / "latest.zip")
+              except ValueError as exc:
+                  if not automatic or str(exc) not in WAITING:
+                      raise
+                  print(f"Waiting for complete sources: {exc}")
+              else:
+                  print("Validated source run IDs:", ids)
+                  ready = "true"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"ready={ready}\n")
+          PY
       - name: Validate local bundle
+        if: steps.prepare.outputs.ready == 'true'
         run: python -m tools.panel_publish "$RUNNER_TEMP/latest.zip"
       - name: Install publisher dependency
-        if: inputs.publish
+        if: steps.prepare.outputs.ready == 'true' && (inputs.publish || github.event_name == 'schedule')
         run: python -m pip install 'boto3>=1.36,<2'
       - name: Conditional write to private R2
-        if: inputs.publish
+        if: steps.prepare.outputs.ready == 'true' && (inputs.publish || github.event_name == 'schedule')
         env:
           MM_R2_ACCOUNT_ID: ${{ secrets.MM_R2_ACCOUNT_ID }}
           MM_R2_BUCKET: mm-data

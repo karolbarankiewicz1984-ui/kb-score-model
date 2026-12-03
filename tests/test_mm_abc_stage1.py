@@ -62,4 +62,7 @@ class StageOneGuardTests(TestCase):
             self.assertLess(text.index("tools.mm_paid_claim " + scope), text.index(provider))
             self.assertIn(key, text)
         self.assertLess(abc.index("external_dispatch_wrong_warsaw_day"), abc.index("tools.mm_paid_claim forecast"))
-        self.assertLess(odds.index("closed_window; no_paid_api_calls"), odds.index("python -B -m github_models.oddspapi_collect"))
+        collection = odds.split('- name: Collect only Superbet.pl', 1)[1]
+        collector = collection.index('python -B -m github_models.oddspapi_collect')
+        self.assertLess(collection.index('test "$ODDS_CLAIM_DAY" = "$(TZ=Europe/Warsaw date +%F)"'), collector)
+        self.assertLess(collection.index('tools.mm_odds_source --check-queue'), collector)

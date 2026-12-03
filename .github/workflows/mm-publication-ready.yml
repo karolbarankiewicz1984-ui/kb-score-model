@@ -1,0 +1,102 @@
+name: MultiModel publication readiness
+on:
+  workflow_run:
+    workflows:
+      - 'MULTIMODEL V2 - Superbet OddsPapi market layer (daily)'
+      - 'MULTIMODEL V2 - OddsPapi historical bookmaker audit (daily)'
+      - 'MultiModel historical A/B/C and SHADOW audit'
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  verify-dispatch:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      vars.MM_EVENT_PUBLICATION_ENABLED != 'true'
+    environment: mm-publication-dispatch
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the dispatch credential with a private dry run
+        env:
+          GH_TOKEN: ${{ secrets.MM_PRIVATE_PUBLISH_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          gh api --method POST repos/karolbarankiewicz1984-ui/multimodel-private-sync/actions/workflows/publish-panel.yml/dispatches \
+            -f ref=main -F 'inputs[publish]=false' >/dev/null
+          echo 'DISPATCH_VERIFICATION_ACCEPTED'
+
+  notify:
+    if: >-
+      github.event_name == 'workflow_run' && github.ref == 'refs/heads/main' &&
+      vars.MM_EVENT_PUBLICATION_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.path == '.github/workflows/oddspapi-daily.yml' ||
+       github.event.workflow_run.path == '.github/workflows/oddspapi-audit.yml' ||
+       github.event.workflow_run.path == '.github/workflows/mm-split-audit.yml')
+    environment: mm-publication-dispatch
+    concurrency:
+      group: mm-publication-readiness
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Join and validate existing sources
+        id: readiness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from tools.mm_paid_claim import claim
+          from tools.panel_auto_prepare import WAITING, WARSAW, prepare
+          from tools.panel_publish import check, current_snapshot
+
+          with TemporaryDirectory() as scratch:
+              bundle = Path(scratch) / "validated.zip"
+              try:
+                  ids = prepare(bundle)
+                  manifest = check(bundle)
+                  current_snapshot(manifest, datetime.now(timezone.utc))
+              except ValueError as error:
+                  if str(error) not in WAITING:
+                      raise
+                  print(f"Publication waiting: {error}")
+              else:
+                  day = datetime.now(WARSAW).date().isoformat()
+                  if manifest["day"] != day:
+                      raise ValueError("publication_day_changed")
+                  if claim(os.environ["GITHUB_REPOSITORY"], "publish", day, os.environ["GITHUB_SHA"]):
+                      with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                          output.write(f"day={day}\n")
+                      print(f"Validated publication sources {ids}")
+                  else:
+                      print("Publication dispatch for this Warsaw day is already reserved.")
+          PY
+      - name: Request private publication for the validated Warsaw day
+        if: steps.readiness.outputs.day != ''
+        env:
+          GH_TOKEN: ${{ secrets.MM_PRIVATE_PUBLISH_DISPATCH_TOKEN }}
+          EXPECTED_DAY: ${{ steps.readiness.outputs.day }}
+        run: |
+          set -euo pipefail
+          gh api --method POST repos/karolbarankiewicz1984-ui/multimodel-private-sync/actions/workflows/publish-panel.yml/dispatches \
+            -f ref=main -F 'inputs[publish]=true' -f "inputs[expected_day]=$EXPECTED_DAY"

@@ -18,9 +18,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  research-audit:
+  forecast:
     if: github.ref == 'refs/heads/main' && vars.MM_COLLECTION_ENABLED == 'true'
     env:
+      MM_SPLIT_MODE: ${{ vars.MM_SPLIT_ENABLED }}
       EXPECTED_WARSAW_DAY: ${{ inputs.expected_warsaw_day }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -85,17 +86,18 @@ jobs:
           import os
           from datetime import datetime, timezone
           from zoneinfo import ZoneInfo
-          at=datetime.now(timezone.utc)
-          if str(at.astimezone(ZoneInfo("Europe/Warsaw")).date()) != os.environ["CLAIM_DAY"]:
+          at = datetime.now(timezone.utc)
+          day = at.astimezone(ZoneInfo("Europe/Warsaw")).date().isoformat()
+          if day != os.environ["CLAIM_DAY"]:
               raise SystemExit("forecast_collected_across_warsaw_midnight")
           with open(os.environ["GITHUB_ENV"], "a") as output:
-              output.write("FROZEN_AT="+at.isoformat()+"\n")
+              output.write(f"FROZEN_AT={at.isoformat()}\nFORECAST_DAY={day}\n")
           PY
       - name: Generate independent forecasts for upcoming fixtures
         shell: bash
         run: |
           set -euo pipefail
-          DAY="$(TZ=Europe/Warsaw date +%F)"
+          DAY="$FORECAST_DAY"
           python -B -m github_models.daily_queue --snapshot-dir research_inputs/pitchapi --as-of "$FROZEN_AT" --days 7
           python -B -m github_models.coverage_audit --queue "reports/github_models/queues/$DAY.json" --history data/github_models/verified_results.json --output "reports/github_models/coverage/$DAY.json" --as-of "$FROZEN_AT"
           python -B -m github_models.predict --queue "reports/github_models/queues/$DAY.json" --output "reports/github_models/predictions/$DAY.json" --as-of "$FROZEN_AT"
@@ -110,7 +112,7 @@ jobs:
           from pathlib import Path
           from zoneinfo import ZoneInfo
           zone=ZoneInfo("Europe/Warsaw")
-          day=datetime.now(zone).date()
+          day=datetime.fromisoformat(os.environ["FORECAST_DAY"]).date()
           path=Path("reports/github_models/queues")/(str(day)+".json")
           if not path.is_file():
               raise SystemExit("ABC_SOURCE_BLOCKED: missing_today_frozen_queue")
@@ -173,7 +175,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DAY="$(TZ=Europe/Warsaw date +%F)"
+          DAY="$FORECAST_DAY"
           python -B -m github_models.abc_report \
             --predictions "reports/github_models/predictions/$DAY.json" \
             --events "reports/github_models/markets/$DAY.json" \
@@ -193,7 +195,7 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          DAY="$(TZ=Europe/Warsaw date +%F)"
+          DAY="$FORECAST_DAY"
           python -B -m github_models.shadow_runner \
             --queue "reports/github_models/queues/$DAY.json" \
             --history data/github_models/verified_results.json \
@@ -221,23 +223,23 @@ jobs:
             data/github_models/events_manifest.json
           retention-days: 30
           if-no-files-found: error
-      - name: Read immutable research archives
-        uses: actions/checkout@v4
-        with:
-          ref: research/github-models-frozen
-          path: research_archive
-          persist-credentials: false
       - name: Preserve new research snapshots immutably
         uses: actions/checkout@v4
         with:
           ref: research/github-models-frozen
           path: archive_write
           persist-credentials: true
+      - name: Capture pre-write archive revision
+        id: archive
+        run: |
+          set -euo pipefail
+          git -C archive_write rev-parse HEAD > audit_archive_commit.txt
+          echo "commit=$(cat audit_archive_commit.txt)" >> "$GITHUB_OUTPUT"
       - name: Store today's pre-match forecasts in research archive
         shell: bash
         run: |
           set -euo pipefail
-          DAY="$(TZ=Europe/Warsaw date +%F)"
+          DAY="$FORECAST_DAY"
           RUN_ID="$GITHUB_RUN_ID"
           for spec in "predictions frozen" "queues queues" "markets markets"; do
             set -- $spec
@@ -269,7 +271,58 @@ jobs:
           fi
           git -C archive_write commit -m "freeze: research forecast $DAY run $RUN_ID"
           git -C archive_write push origin HEAD:research/github-models-frozen
+      - name: Capture immutable audit inputs
+        if: env.MM_SPLIT_MODE == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p split_inputs
+          cp audit_archive_commit.txt split_inputs/archive_commit.txt
+          git -C archive_write rev-parse HEAD > split_inputs/freeze_commit.txt
+          git rev-parse HEAD > split_inputs/engine_commit.txt
+          printf '%s\n' "$FROZEN_AT" > split_inputs/frozen_at.txt
+          cp data/github_models/verified_results.json split_inputs/
+          cp data/github_models/verified_events.json split_inputs/
+          python - <<'PY'
+          from datetime import datetime, timezone
+          import json
+          from pathlib import Path
+
+          manifest = {"schema":"v2-postmatch-public-verified-v1","status":"ok","provider":"football-data.co.uk and configured public CSV sources","api_football_used":False,"note":"Only independently collected observed results/events; missing market statistics remain missing, never inferred.","observed_at_utc":datetime.now(timezone.utc).isoformat()}
+          Path("split_inputs/api_final_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n", encoding="utf-8")
+          PY
+          date -u +%Y-%m-%dT%H:%M:%SZ > split_inputs/audit_at.txt
+          printf '%s\n' "$FORECAST_DAY" > split_inputs/forecast_day.txt
+          printf '%s\n' "$GITHUB_RUN_ID" > split_inputs/source_run.txt
+          printf '%s\n' "$GITHUB_RUN_ATTEMPT" > split_inputs/source_attempt.txt
+          : > split_inputs/FROZEN_SHA256SUMS
+          for spec in "predictions frozen" "queues queues" "markets markets" "shadow shadow"; do
+            read -r source kind <<< "$spec"
+            path="reports/github_models/$source/$FORECAST_DAY.json"
+            if [[ "$kind" == shadow && ! -s "$path" ]]; then
+              continue
+            fi
+            digest="$(sha256sum < "$path")"
+            printf '%s  %s\n' "${digest%% *}" "$kind" >> split_inputs/FROZEN_SHA256SUMS
+          done
+          (cd split_inputs && sha256sum *.txt *.json FROZEN_SHA256SUMS > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: env.MM_SPLIT_MODE == 'true'
+        with:
+          name: split-audit-inputs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: split_inputs/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Read the pre-write archive for combined mode
+        if: env.MM_SPLIT_MODE != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.archive.outputs.commit }}
+          path: research_archive
+          persist-credentials: false
       - name: Prepare independently verified public results for settlement (no API-Football)
+        if: env.MM_SPLIT_MODE != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -286,23 +339,26 @@ jobs:
           Path("reports/github_models/api_final_manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
           PY
       - name: Set post-result audit cutoff
+        if: env.MM_SPLIT_MODE != 'true'
         shell: bash
         run: echo "AUDIT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
       - name: Audit previous predictions and settle A/B/C
+        if: env.MM_SPLIT_MODE != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          DAY="$(TZ=Europe/Warsaw date +%F)"
+          DAY="$FORECAST_DAY"
           # Full frozen settlement already runs in the independent smoke workflow.
           # Do not compute it twice here; A/B/C audit settles the exact same records.
           python -B -m github_models.abc_audit_runner --archive-dir research_archive --history data/github_models/settlement_verified_results.json --events data/github_models/settlement_verified_events.json --as-of "$AUDIT_AT" --output "reports/github_models/filters/AUDIT_$DAY.json"
           python -B -m github_models.abc_audit_pdf --input "reports/github_models/filters/AUDIT_$DAY.json" --output "reports/github_models/pdf/GITHUB_MODELS_V2_AUDIT_$DAY.pdf"
       - name: Audit independently frozen SHADOW BTTS / handicap results
+        if: env.MM_SPLIT_MODE != 'true'
         shell: bash
         continue-on-error: true
         run: |
           set -euo pipefail
-          DAY="$(TZ=Europe/Warsaw date +%F)"
+          DAY="$FORECAST_DAY"
           python -B -m github_models.shadow_audit \
             --archive-dir research_archive \
             --history data/github_models/settlement_verified_results.json \
@@ -310,7 +366,7 @@ jobs:
             --output "reports/github_models/shadow/SHADOW_AUDIT_$DAY.json"
 
       - name: Archive outputs
-        if: always()
+        if: always() && env.MM_SPLIT_MODE != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: github-models-v2-abc-complete-${{ github.run_id }}-${{ github.run_attempt }}
