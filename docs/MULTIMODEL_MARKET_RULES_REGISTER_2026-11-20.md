@@ -132,7 +132,24 @@ Wykres wygenerowano i obejrzano. JSON jest gotowy do prezentacji graficznej i
 opisowej; nie został podłączony do produkcyjnej PWA ani zapisany w R2.
 MM-06 ukończone w zakresie audytu/danych do prezentacji; integracja ekranu PWA
 pozostaje otwarta. MM-07 i walidacja Quality Score wymagają przyszłego holdoutu.
-PR, commit i rzeczywisty wynik GitHub CI zostaną dopisane po ich utworzeniu.
+**PR i zweryfikowane CI.** [PR #103](https://github.com/karolbarankiewicz1984-ui/kb-score-model/pull/103)
+jest otwarty, niescalony, GitHub potwierdził brak konfliktu. Commity kodu
+`9a2de63` i `129675924cf67144ac190816e619d4cab934ae9e`. Na dokładnym drugim SHA
+[47312313191](https://github.com/karolbarankiewicz1984-ui/kb-score-model/actions/runs/47312313191),
+job `144970482025`, SUCCESS: 16 regresji panelu i 24 testy jakości, dwa wymagające
+lokalnych danych jawnie pominięte. [47312313136](https://github.com/karolbarankiewicz1984-ui/kb-score-model/actions/runs/47312313136),
+job `144970483104`, SUCCESS: 51 testów selektora/publikacji/handoff/integracji
+i istniejące testy zegara offline (bez wdrożenia). Pełne logi odczytano.
+Lokalny końcowy zestaw jakości wykonał **26/26 bez pominięć**, w tym parytet
+produkcyjnego audytu i kontrolę niepowielania jednego wyniku przez różne natywne ID.
+Właściciel potwierdził wyzerowanie wykorzystania limitów; nie zwiększano budżetu
+ani nie uruchamiano dostawców. SHA-256 końcowego `QUALITY_AUDIT.json`:
+`487d2f4cc28408039669a160ce393fb44c147ab9956d84591f3d412d01a9cb8d`;
+`HOLDOUT_PLAN.json`: `7a1fd5d47d57ec68af30b0b3c763930e4bc592cf1ae9a4238c0e2f75006f823e`.
+Manifest utrwalono przed początkiem przyszłego okna; nie oznacza to wykonania
+eksperymentu ani rozpoczęcia automatycznej oceny. Dalsza praca wymagająca decyzji
+produkcyjnej: źródłowa korekta benchmarku DC. Dalsza praca zależna od danych:
+niezależny holdout, historyczne wersje polityki selekcji i walidacja Quality Score.
 
 **Ustalenie użytkownika:** 20.11.2026, Europe/Warsaw. Celem jest bezpieczne poszerzenie analiz fauli, kartek i handicapów bez zatrzymywania A/B/C i SHADOW. **Nie zmieniamy prawdopodobieństw, progów modeli ani wag**, dopóki kalibracja nie zostanie potwierdzona na prospektywnych wynikach.
 
