@@ -1,5 +1,136 @@
 # MultiModel V2 — rejestr zasad rynków i plan ich rozliczania
 
+## 04.12.2026 — MM-06 / MM-07, rzeczywisty audyt jakości bez zmiany produkcji
+
+**Zakres i stan.** Nowa gałąź `feat/mm-quality-audit` od `main`
+`c34a0f04952888ac7876ed816079d639133c0477`. Odczytano rejestr, historię PR
+#93–#102, kod filtrów/rozliczeń/panelu i istniejące artefakty. Zachowano zakończone
+wdrożenie #100/#2. Nie wdrażano Watchdoga, nie zmieniano parametrów, harmonogramów,
+bramek, źródłowych archiwów ani R2. Zero dodatkowych płatnych zapytań API.
+
+**Dowody wejściowe.** Audyt kursowy [47197027858](https://github.com/karolbarankiewicz1984-ui/kb-score-model/actions/runs/47197027858),
+próba 1, SUCCESS, artefakt `15775936258` z 03.12, SHA-256
+`247e57f784c4a7692b195bf5b74a26db81f1ce69da7ebd25edd531ad7ea635cc`.
+Ma 3053 wycenione rozliczenia ABC / 159 fixture i 668 SHADOW / 142 fixture.
+Nowsze, pełne dane wynikowe pochodzą ze split-audit `47285926674`, artefakt
+`15816509777`, SHA-256 `1b35aaad4cd7f031dd4a01546059e9fde79605a71f1c855fcb9c1dc3d124a5c6`.
+Jego manifest wskazuje silnik `aff5610842803417f6823f0d08bfd3e62eca06bf`, archiwum
+przed freeze `544df3476db4f26f5d25d22f64eeaf24421536c3`, po freeze
+`bc77240ba97481b278cf4e793c9e012b98bd6b64`, cutoff audytu 04.12 08:01:42 Warsaw.
+Pliki zawierają 43 114 wyników i 26 016 rekordów statystyk. Ich aktualny czas
+publikacji oznacza odczyt 04.12, nie historyczny czas dostępności dla treningu.
+
+**Kompletność bieżącego wejścia.** Forecast `47283976595`, próba 1, artefakt
+`15817612518`, SHA-256 `b2f62709c23baebbb6277582904568cd9508cc9589126e82584548e609ad390a`.
+510 fixture, brak missing/invalid/partial dates, 479 prognoz bazowych z 240 fixture,
+6494 ocen rynków, 4696 kandydatur ABC (A 2148, B 1515, C 1033).
+XGBoost jest niedostępny dla wszystkich 510; blokady Elo 271 i Dixon–Coles 270.
+Rynki mają 1080 wpisów `team_mapping_unverified` i 208 `insufficient_verified_history`
+(to wpisy przyczyn, nie tyle różnych spotkań). Kursy `47285926633`, artefakt
+`15818225820`, SHA-256 `38e9751d8632fb40e9b43a237941ae4b757135a30db87ba8e04a3fd3507b6cde`.
+Kolejka jest identyczna bajtowo z prognozą; SOURCE_CYCLE wskazuje dokładny run
+`47283976595` i próbę 1. Hash kolejki `c112f9ea447c3ec145c71c79bda9ea5698af612ded59a4f25accc9e39bb0022c`.
+
+**Nowy kod analityczny.** `tools/mm_quality_replay.py` korzysta z istniejących
+`abc_settlement.audit`, `shadow_audit.settle_one` i `matching_outcomes` na czystych,
+przypiętych checkoutach; sieć Pythona jest zablokowana. W 46 archiwach odtworzono
+131 766 wierszy ABC/SHADOW. Kontrola identycznego zakresu 45 archiwów przed
+dzisiejszym freeze potwierdziła pełny parytet podsumowań produkcyjnego ABC:
+98 354 wiersze wejściowe, 16 199 po dotychczasowej deduplikacji, identyczne trafienia,
+Brier i Log Loss. Dodatkowy dzisiejszy freeze dodaje tylko nierozliczone pozycje.
+
+`github_models/quality_audit.py` zachowuje szczegółowe powiązanie prognoza → wynik
+źródłowy → cena, hash dowodu, czasy, ligę, linię i model. Wybiera najwcześniejszy
+freeze po czasie UTC, blokuje konflikty i nie traktuje braków jako porażek.
+Wymaga dokładnego freeze/p/strony/linii i kursu ≥1,20; nie przypisuje późniejszej
+ceny do wcześniejszej prognozy. Sprawdzono CRC, rozmiary i SHA-256 wszystkich
+25 dostępnych ZIP-ów `oddspapi-daily` z 15.11–04.12. Pełny manifest tych 25 źródeł,
+runów i hashy jest w prywatnym pakiecie dowodowym, nie w publicznym repo.
+
+**Jakość danych po rygorystycznym filtrowaniu.** 543 wiersze bez zamrożonej
+tożsamości i 3921 bez pełnych identyfikatorów natywnych wyłączono. Brak identyfikatora
+oddzielono od rzeczywistej rozbieżności: 379 kluczy prognoz z 20 fixture trafiło do
+kwarantanny z powodu różnej tożsamości/terminu w archiwach. Nie ustalono arbitralnie,
+czy jest to przełożenie meczu czy błąd źródła. 104 174 powtórzone snapshoty pominięto;
+65 424 zmiany p między snapshotami odnotowano bez nadpisania pierwszej prognozy.
+Wynik: 20 987 unikalnych wierszy, 14 345 settled, 5244 unresolved, 1398 pending;
+805 różnych rozliczonych spotkań w całej unii. To szersza próba niż 159 fixture
+z raportu wyłącznie wycenionych kursów — nie oznacza skoku próby produkcyjnego gate.
+
+| Wariant | Pozycje rozliczone | Różne mecze | Trafność | Brier | Log Loss | Wycenione pozycje / mecze | ROI symulowane |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 5303 | 805 | 78,18% | 0,166055 | 0,510088 | 189 / 105 | −8,15% |
+| B | 3529 | 788 | 81,44% | 0,147909 | 0,467960 | 91 / 76 | −2,38% |
+| C | 2051 | 674 | 85,23% | 0,124059 | 0,410459 | 34 / 32 | −1,21% |
+| SHADOW | 3462 | 577 | 50,00% | 0,177655 | 0,531257 | 518 / 110 | −13,88% |
+
+To **różne populacje**, nie ranking przewagi modeli. A/B/C to zagnieżdżone filtry,
+a SHADOW obejmuje inne rynki i obie strony (50% jest strukturalne). Przecięcia
+identycznych fixture/rynku/strony/linii/freeze: A–B 3493, A–C 2032, B–C 2032;
+ABC–SHADOW 0 wspólnych rynków. Elo/DC porównano osobno na tej samej próbie
+zaakceptowanej przez A. Sparowane 95% CI różnicy Elo minus DC obejmuje 0:
+Brier [−0,001019; 0,003893], Log Loss [−0,004838; 0,011168]. Brak dowodu do zmiany wag.
+
+**Niepewność i błędy.** Gotowe 764 przekroje model/rynek/liga/linia/kurs/p/dzień,
+w tym rynek×liga i rynek×p. 95% CI wyliczono przez 400 deterministycznych replik
+bootstrap całymi fixture; <20 meczów oznacza próbę niewystarczającą. CI ROI:
+A [−17,60%; +1,88%], B [−16,13%; +9,12%], C [−22,47%; +17,47%],
+SHADOW [−21,40%; −4,43%]. Są to symulacje wszystkich dopasowanych pozycji przed
+podatkiem/opłatami, nie portfel ani oficjalna wypłata. Hipotezy nadmiernej pewności:
+A faule p minus trafność +3,32 pp (CI +0,61…+6,09 pp), C rożne +4,10 pp
+(CI +0,13…+9,41 pp). Nie korygowano wielokrotnych porównań, więc nie zatwierdzają
+kalibracji. Dla p≥0,8: A i B po 299 porażek/2032 pozycje, C 303/2051,
+SHADOW 127/856; wspólnych porażek ABC nie sumować jako nowych meczów.
+Pełne listy dowodowe i przekroje lig dostępne w lokalnym JSON. Braki mapowania,
+statystyk i niepotwierdzone jednostki fauli/kartek są błędami/brakami źródłowymi,
+oddzielonymi od nietrafionych prognoz na poprawnie rozliczonych danych.
+
+**Potwierdzony błąd matematyczny benchmarku kursowego.** Adapter OddsPapi
+`db83245f`, `oddspapi_market.normalize_snapshot`, normalizuje kompletne zestawy
+do sumy 1 także dla nakładających się 1X/X2/12. Wszystkie **601 pełnych zestawów**
+w archiwach mają sumę ≈1 zamiast 2. Zaniża to `market_no_vig_probability` i
+zanieczyszcza historyczne testy zgodności oraz mieszanki 50/50. Nowy audyt
+wyklucza ten benchmark, wykazuje liczbę przypadków, zachowuje ceny do ROI.
+Nie zmieniono źródłowej matematyki produkcyjnej ani zapisanych ofert.
+Korekta adaptera i ponowne przeliczenie jego badawczych agregatów wymagają
+odrębnego zatwierdzenia zmiany produkcyjnej; nie korzystać z tych agregatów
+do wyboru kalibratora. Prognozy Elo/DC i progi ABC nie są przyczyną tego błędu.
+
+**MM-07.** Historyczny podział całymi dniami 60/20/20 daje 480/65/260 różnych
+spotkań, bez overlap; jest wyłącznie próbą techniczną, bo wyniki już obejrzano.
+Przygotowano manifest przyszłego holdoutu od **05.12.2026 00:00 Warsaw**,
+wykluczający 1152 wcześniej obejrzane fixture, także kwarantannę.
+`holdout_eligible` egzekwuje nowe ID, freeze po granicy, kickoff po freeze,
+brak overlap treningu i 48h od publikacji ostatniej etykiety treningowej.
+Wynik przyszłego holdoutu **0 niezależnie rozliczonych meczów**, brak dopasowania
+kalibratora, `calibration_authorized=false`. Pełna historia cech treningowych
+i prospektywna historia wersji filtra nie są udowodnione. Replay stosuje dzisiejszy
+zatwierdzony filtr do zamrożonych p; nie dowodzi historycznego wydania wszystkich
+rekomendacji (szczególnie double chance dodanego później).
+
+**Quality Score.** `abc_filter.py` zwraca `v2_score="not_computed"`, polityka
+czeka na zweryfikowane cechy, a `panel_links.py` jawnie ustawia `quality_score=None`.
+To brak zatwierdzonej definicji, nie awaria R2. Przygotowano odizolowaną funkcję
+eksperymentalną 0–100 uwzględniającą historyczny Brier, p, kompletność, zgodność,
+stabilność i wsparcie N. Formuła, definicje komponentów i arbitralność wag są
+opisane w [instrukcji](MULTIMODEL_QUALITY_AUDIT.md). Brak cechy, N<20 lub przeciek
+czasowy daje null. Ocena nie jest p×100, nie obliczono jej pozornie na danych
+z przyszłości, TOP nadal zablokowany.
+
+**Testy i dostarczenie.** Lokalnie 23 testy jakości, 2 integracyjne na powyższych
+rzeczywistych danych, 16 regresji panelu, 4 gotowości kalibracji, 11 reguł rynku.
+Actionlint istniejącego rozszerzonego CI eksportu PASS. Testy obejmują duplikaty,
+konflikty wyników/tożsamości, chronologię, NaN, błędne powiązanie kursów, różne linie,
+brak cen, zachowanie danych wejściowych, zależność linii, wspólną próbę i embargo
+holdoutu. Dane rzeczywiste pozostają poza repo; CI bez lokalnego materiału jawnie
+pomija dwa testy integracyjne. Artefakty lokalne: `QUALITY_AUDIT.json`,
+`AUDIT_DASHBOARD.json`, `HOLDOUT_PLAN.json`, wykres `QUALITY_CALIBRATION.png`.
+Wykres wygenerowano i obejrzano. JSON jest gotowy do prezentacji graficznej i
+opisowej; nie został podłączony do produkcyjnej PWA ani zapisany w R2.
+MM-06 ukończone w zakresie audytu/danych do prezentacji; integracja ekranu PWA
+pozostaje otwarta. MM-07 i walidacja Quality Score wymagają przyszłego holdoutu.
+PR, commit i rzeczywisty wynik GitHub CI zostaną dopisane po ich utworzeniu.
+
 **Ustalenie użytkownika:** 20.11.2026, Europe/Warsaw. Celem jest bezpieczne poszerzenie analiz fauli, kartek i handicapów bez zatrzymywania A/B/C i SHADOW. **Nie zmieniamy prawdopodobieństw, progów modeli ani wag**, dopóki kalibracja nie zostanie potwierdzona na prospektywnych wynikach.
 
 ## Kontrola stanu zastanego

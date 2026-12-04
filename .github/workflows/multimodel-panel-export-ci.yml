@@ -4,6 +4,9 @@ on:
     paths:
       - 'github_models/panel_*.py'
       - 'tests/test_multimodel_panel_*.py'
+      - 'github_models/quality_audit.py'
+      - 'tools/mm_quality_*.py'
+      - 'tests/test_multimodel_quality*.py'
       - '.github/workflows/multimodel-panel-export-ci.yml'
   workflow_dispatch:
 permissions:
@@ -20,3 +23,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p 'test_multimodel_panel_*.py' -v
+      - name: Offline quality diagnostics and leakage guards
+        run: |
+          python -m unittest discover -s tests -p 'test_multimodel_quality*.py' -v
+          python -m py_compile tools/mm_quality_replay.py

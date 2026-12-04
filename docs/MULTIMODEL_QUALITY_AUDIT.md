@@ -1,0 +1,138 @@
+# MM-06 / MM-07 — audyt jakości offline
+
+Kod analityczny korzysta z istniejących zamrożeń i niezmienionych resolverów silnika.
+Nie uruchamia dostawców, nie publikuje R2 i nie zmienia `v2_score`, TOP ani parametrów.
+Wyniki zawierają dane badawcze — przechowuj je prywatnie, poza publicznym repo.
+
+## Odtworzenie
+
+Potrzebne są czyste checkouty silnika i zamrożonej historii, istniejące pliki wyników
+oraz archiwa kursów. W badaniu 04.12.2026 użyto silnika
+`aff5610842803417f6823f0d08bfd3e62eca06bf`, archiwum
+`bc77240ba97481b278cf4e793c9e012b98bd6b64`, wyników ze split-audit
+`15816509777` i `PRICED_SHADOW_SETTLEMENT.json` z `15775936258`.
+Daty i identyfikatory bieżącego badania podaje rejestr. Nie pobieraj nowych danych sportowych.
+
+```bash
+PYTHONPATH=/path/to/reviewed-engine python tools/mm_quality_replay.py \
+  --archive-dir /path/to/frozen-checkout \
+  --engine-sha aff5610842803417f6823f0d08bfd3e62eca06bf \
+  --archive-sha bc77240ba97481b278cf4e793c9e012b98bd6b64 \
+  --history /path/to/settlement_verified_results.json \
+  --events /path/to/settlement_verified_events.json \
+  --as-of 2026-12-04T07:01:42Z --out /private/replay.json
+
+python -m github_models.quality_audit --replay /private/replay.json \
+  --odds-dir /private/odds-archives \
+  --priced-shadow /private/PRICED_SHADOW_SETTLEMENT.json \
+  --holdout-start 2026-12-05T00:00:00+01:00 --out /private/QUALITY_AUDIT.json
+```
+
+Replay blokuje połączenia socket, sprawdza SHA i czystość checkoutów. Używa
+`abc_settlement.audit`, `shadow_audit.settle_one` i `matching_outcomes` bez podmiany
+reguł. Dowód wiersza zawiera źródłowy identyfikator wyniku, hash rekordu, czas
+publikacji, czas zamrożenia, archiwum i dokładną tożsamość rynku. Wyniki nie są
+dopisywane do wejścia historycznej prognozy. Pełnej dostępności wszystkich cech
+treningowych w chwili dawnych prognoz nie da się potwierdzić z samych zamrożeń.
+
+## Miary i porównania
+
+- `summary`: opis każdej populacji, bez rankingu modeli na różnych próbach.
+- `slices`: model, rynek, liga, rynek × liga, strona/linia, przedział p, rynek × p,
+  kurs i dzień kickoff; liczba pozycji i różnych fixture, trafność, Brier,
+  Log Loss, średnie p i luka p minus trafność. To dane do tabel, trendów i krzywych kalibracji.
+- `ci95`: 400 deterministycznych replik bootstrap całymi fixture, percentyle 2,5/97,5.
+  Wszystkie linie i strony jednego spotkania są losowane wspólnie. Nie koryguje to
+  zależności między spotkaniami tej samej drużyny ani wielokrotnych porównań.
+  Przy <20 fixture etykieta `insufficient_sample`, przy <2 brak przedziału.
+- `simulated_roi`: jedna jednostka na każdą dokładnie dopasowaną pozycję,
+  `price * hit - 1`; przed podatkiem/opłatami. Osobny mianownik `priced_positions`
+  i `priced_fixtures`. Nie jest to realizowalny portfel ani oficjalna wypłata.
+  Brak ceny to null. Kurs musi dotyczyć tego samego freeze, p i tożsamości,
+  pochodzić po freeze i przed kickoff, mieć ID rynku/wyboru i cenę ≥1,20.
+  Pierwsza cena jest wybierana po czasie, sprzeczne ceny z tej samej chwili są blokowane.
+- A/B/C są progami 70/75/80%, nie trzema niezależnymi silnikami.
+  `paired_comparisons` używa przecięcia fixture/rynek/strona/linia/freeze.
+  SHADOW ma BTTS/handicap, więc brak wspólnego rynku z ABC jest jawny.
+- `engine_comparison` porównuje Elo i Dixon–Coles na identycznych prognozach
+  zaakceptowanych przez A. Przedział różnicy jest sparowany po fixture. To próba
+  wyselekcjonowana przez filtr zgodności, nie cała przestrzeń prognoz modeli.
+- SHADOW przechowuje obie strony. Łączna trafność 50% i średnie p=50% są
+  strukturalne. Do jakości służą Brier/Log Loss i przekroje rynku/p, nie ten licznik.
+- Faule to HF+AF, kartki to HY+AY źródła football-data. Wynik statystyczny nie
+  dowodzi zgodności z rozliczeniami Superbet. Te kategorie nie otrzymują ROI.
+- Obecny zatwierdzony filtr ABC jest odtwarzany na dawnych p. Archiwum nie
+  dowodzi, że każda dana linia była wówczas zaakceptowana przez ówczesną wersję
+  filtra (np. double chance dodano później). Raport jest diagnostyką retrospektywną,
+  nie certyfikatem prospektywnej skuteczności historycznych rekomendacji.
+
+Kwarantanna rozróżnia brak identyfikatorów od sprzecznej tożsamości/terminu,
+sprzecznych wyników i różnych p dla tego samego freeze. Powtórzone snapshoty nie
+powiększają próby. Wybór najwcześniejszej prognozy opiera się na czasie UTC.
+Brak wyniku pozostaje nierozstrzygnięty, nie jest porażką.
+
+Potwierdzony błąd benchmarku rynkowego: `oddspapi_market.normalize_snapshot`
+w używanym adapterze `db83245f` normalizuje wszystkie kompletne zestawy cen do
+sumy 1. Zdarzenia 1X/X2/12 nakładają się, a ich prawidłowe prawdopodobieństwa
+sumują się do 2. W 25 archiwach wszystkie 601 pełnych zestawów DC miały sumę 1.
+Takich wartości nie wolno używać jako `p_market`, dowodu rozbieżności lub danych
+do mieszanki 50/50. Nowy audyt blokuje ten benchmark i raportuje liczbę przypadków,
+zachowując prawdziwą cenę do symulacji ROI. Nie przelicza dawnych ofert ani nie
+podmienia ich na arbitralne `2*p`. Produkcyjny adapter i jego pin pozostają
+niezmienione; korekta źródłowej matematyki wymaga osobnego zatwierdzenia zgodnie
+z ograniczeniem użytkownika. Nie używać istniejących agregatów market-blend do
+wyboru kalibratora przed usunięciem tego problemu.
+
+## MM-07 i ochrona holdoutu
+
+Historyczny podział 60/20/20 **dni** kickoff zachowuje całe spotkania w jednej
+części, lecz jest tylko próbą techniczną. Wszystkie wyniki zostały już obejrzane.
+Znaczniki publikacji w dzisiejszym zrzucie nie dowodzą historycznej dostępności
+etykiet treningowych. Nie wolno wykorzystać tego podziału jako niezależnej walidacji.
+
+Nowa granica holdoutu musi nastąpić po odczycie danych. Manifest wyklucza wszystkie
+już obejrzane fixture, również kwarantannę. `holdout_eligible` wymaga nowego ID,
+zamrożenia po granicy, kickoff po freeze, braku overlap z treningiem i 48 godzin
+od publikacji ostatniego użytego wyniku treningowego do prognozy. Przed eksperymentem
+utrwalić manifest, SHA danych treningowych, cech, kalibratora i listę hipotez.
+Jedna końcowa ocena zamkniętego testu; po jej obejrzeniu kolejne dostrajanie wymaga
+nowego holdoutu. W tej zmianie niczego nie dopasowano ani nie oceniono na przyszłym holdoucie.
+
+## Eksperymentalna ocena 0–100
+
+Przyczyna pustej oceny jest jawna w `abc_filter.py` i `abc_filter_policy.json`
+silnika: `not_computed`, oczekiwanie na zweryfikowane cechy. Kandydaci nie mają
+wyliczonego `v2_score`; `panel_links.py` ustawia `quality_score=None` i blokuje TOP.
+To brak zaimplementowanej i zatwierdzonej definicji, nie błąd transportu R2.
+
+Propozycja v0, **arbitralna i niezwalidowana**, odseparowana od produkcji:
+
+`100 × min(1, N/100) × [0.35×(1−Brier_history) + 0.15×p + 0.20×completeness + 0.15×agreement + 0.15×stability]`
+
+N oznacza różne spotkania historyczne dla tej samej rodziny rynku i modelu.
+Brier i wszystkie komponenty historyczne muszą pochodzić wyłącznie z dozwolonego
+treningu sprzed prognozy. `completeness` to udział wymaganych i terminowych cech
+(tożsamość, źródło, historia, czas); `agreement` = `1 − max(p_model) + min(p_model)`
+na identycznym rynku, przy jednym modelu brak komponentu; `stability` =
+`max(0, 1 − (max(Brier_window) − min(Brier_window)))` na niepokrywających się
+oknach treningowych, każde z ≥20 fixture. Brak któregokolwiek komponentu lub
+N<20 daje null. Brak danych nie jest zastępowany zerem. Przygotowanie tych cech
+na przyszłych prognozach i walidacja definicji wymagają oddzielnego eksperymentu.
+
+`experimental_score` sprawdza zakresy, N i chronologię, zwraca składowe oraz
+`top_eligible=false`. Nie nazywamy wyniku skalibrowanym prawdopodobieństwem ani
+nie używamy go do selekcji zakładów. Próg 67/100 nie zostaje włączony.
+
+## Testy i granica wdrożenia
+
+```bash
+python -m unittest discover -s tests -p 'test_multimodel_quality*.py' -v
+python -m unittest discover -s tests -p 'test_multimodel_panel_*.py' -v
+MM_QUALITY_EVIDENCE=/private/evidence python -m unittest discover -s tests -p 'test_multimodel_quality_real.py' -v
+```
+
+Istniejące CI eksportu wykonuje testy syntetyczne. Testy rzeczywiste wymagają
+lokalnych źródeł i bez nich są jawnie pomijane. Nie wysyłamy prywatnych danych do CI.
+Nie zmieniono kontraktu dziewięciu sekcji publikatora. Gotowe JSON są materiałem
+do prezentacji; podłączenie prywatnego audytu do ekranu PWA wymaga osobnego
+zweryfikowanego importu i przeglądu. Ta zmiana nie wdraża Watchdoga ani aplikacji.
