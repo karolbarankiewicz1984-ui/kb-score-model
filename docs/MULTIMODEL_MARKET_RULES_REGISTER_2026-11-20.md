@@ -1,5 +1,131 @@
 # MultiModel V2 — rejestr zasad rynków i plan ich rozliczania
 
+## 04.12.2026 — odbiór #103, kandydat korekty DC, holdout i ekran MM-06
+
+**Przegląd stanu wejściowego.** Przejrzano #103 na `8b1164354b2ef139196b615f94ddcf7e3001040f`;
+oba CI były SUCCESS: `47313567248` (job `144974768212`) oraz
+`47313567255` (job `144974768118`). Dotychczasowy CI nie wykonywał prywatnych
+testów rzeczywistych, tylko jawnie je pomijał. Nie traktowano zielonego CI jako
+dowodu reprodukcji danych. Przegląd i niezależne obliczenia wykonano w tej samej
+sesji przez inny tor obliczeniowy, nie przez drugiego recenzenta ani formalne
+zatwierdzenie GitHub. Nie scalano ani nie wdrażano żadnej zmiany.
+
+**Niezależna weryfikacja jakości.** Nowy `tools/mm_quality_verify.py` nie importuje
+kodów obliczeń audytu. Zweryfikował wszystkie **14 159 trafień/rozliczeń**, na
+podstawie rzeczywistych wyników/statystyk i reguły rynku, **795 różnych meczów**,
+**782 tabele miar** (4 podsumowania, 764 przekroje, 12 stron porównań sparowanych,
+2 silniki), w arytmetyce Decimal o precyzji 40 cyfr. Brak różnic >1e-12 dla
+trafności, Brier, Log Loss, ROI i liczebności. Sprawdzono także cztery zestawy
+95% CI głównych miar niezależnym losowaniem całych meczów i liczeniem na pełnych
+wierszach. Nie mylić tego z zewnętrznym potwierdzeniem wypłaty Superbet lub
+brakiem historycznego leakage treningu — te ograniczenia pozostają.
+
+Ponowny rzeczywisty replay **46 archiwów / 131 766 wierszy** na tych samych
+przypiętych checkoutach daje identyczny SHA-256
+`da5344af99d05fc25d8c3f941452c79e6067f0a6d4e43237a1d7df1ef990c2e0`.
+Ponowne wygenerowanie całego QUALITY_AUDIT daje identyczny hash
+`487d2f4cc28408039669a160ce393fb44c147ab9956d84591f3d412d01a9cb8d`.
+Oryginalnych źródeł nie nadpisano; nowe pliki mają osobne nazwy.
+Wyniki tabeli z poprzedniej sekcji pozostają aktualne, nie są nowym cyklem danych.
+
+**Korekta adaptera — osobny [PR #104](https://github.com/karolbarankiewicz1984-ui/kb-score-model/pull/104).**
+Gałąź `fix/oddspapi-double-chance` do `codex/oddspapi-odds-layer`, commit
+`92c007ca965fcbde5a0242892c4917c18c7c19ed`, baza produkcyjnego adaptera `db83245f`.
+Kandydat przyjmuje jawne założenie proporcjonalnej marży i dla pełnego zestawu
+wyznacza `2*(1/odds)/sum(1/odds)`. To suma 2 dla nakładających się zdarzeń,
+z kontrolą wynikających prawdopodobieństw 1/X/2, pełnej tożsamości,
+braku player-prop i spójnego bukmachera/okresu. Niespójnych cen nie obcina:
+zwraca brak benchmarku. Matematyka i zaokrąglenia rynków rozłącznych pozostają
+identyczne. Nie zmieniono produkcyjnego pinu ani wag/progów modeli.
+
+**601/601** wcześniej zweryfikowanych pełnych zestawów przetestowano przez
+rzeczywistą funkcję normalizacji snapshotu. Wszystkie są spójne po korekcie;
+nie było rzeczywistego zestawu wymagającego blokady (blokady testowano syntetycznie).
+Z 25 oryginalnych ZIP-ów odczytano 24 overlaye; artefakt `14183989728` nie ma
+overlayu i jest jawnie wykazany. 2212 wierszy DC otrzymało skorygowany benchmark
+w **pochodnych plikach badawczych**, 22 955 pozostałych porównań nie zmieniło się.
+Sprawdzono CRC/hash ZIP, dokładne powiązanie ceny/ID/czasu z collection.json;
+sieć Pythona w narzędziu `tools/dc_archive_review.py` jest zablokowana.
+
+Przed/po użyto identycznych archiwów, wyników z 04.12 i cutoff 07:01:42 UTC,
+oryginalnego kodu replay/settlement adaptera: 21 295 kwalifikujących się zapisów,
+4379 unikalnych wyborów, **3381 rozliczonych / 173 mecze**. To inny zakres niż
+produkcyjny raport z 03.12 (3053/159); nie wolno mieszać tych dwóch cutoffów.
+
+| Wspólna próba / miara | Przed | Po |
+|---|---:|---:|
+| DC, mieszanka 50/50: pozycje / mecze | 255 / 111 | 255 / 111 |
+| DC, mieszanka 50/50: Brier | 0,241674 | 0,216056 |
+| DC, mieszanka 50/50: Log Loss | 0,676726 | 0,623163 |
+| DC, mieszanka 50/50: ROI symulowane | −9,6157% | −9,6157% |
+| Wszystkie rynki, 50/50: Brier | 0,205805 | 0,203872 |
+| Wszystkie rynki, 50/50: Log Loss | 0,597983 | 0,593943 |
+| Filtr zgodności DC: pozycje / mecze | 1 / 1 | 234 / 110 |
+
+`model_only`, statusy i unia rozliczonych ID są identyczne. Ogólne model-only:
+Brier 0,204864, Log Loss 0,596449, ROI −10,3780%. Zmiana filtra zgodności oznacza
+**zmianę populacji**, nie sparowany dowód poprawy prognoz. Poprawa mieszanki
+usuwa błąd benchmarku; nie uzasadnia strojenia produkcji na tej retrospektywnej
+próbie. Pełne raporty przed/po i manifest źródeł zachowano prywatnie.
+Lokalne testy adaptera: **36 PASS** (28 dotychczasowych + 4 archiwalnego DC +
+4 nowych). [CI #104 `47369879421`](https://github.com/karolbarankiewicz1984-ui/kb-score-model/actions/runs/47369879421)
+SUCCESS na dokładnym powyższym SHA; GitHub potwierdził mergeable=true.
+PR pozostaje niescalony, wdrożenie matematyki wymaga odrębnego zatwierdzenia.
+
+**Przygotowany automat przyszłych danych.** `quality_holdout.py` czyta tylko
+zamrożone Git blobs. W istniejącym `mm-split-audit.yml` przygotowano pomocniczy
+kolektor i osobny artefakt po normalnym audycie. Brak nowego workflow, harmonogramu,
+API, modyfikacji historycznego freeze lub R2. Awaria pomocniczych kroków nie
+blokuje dotychczasowego audytu/publikacji; ich stan trzeba odczytywać oddzielnie.
+Granica: **05.12.2026 00:00 Warszawa**; odbiór musi nastąpić przed kickoff,
+wszystkie czasy freeze są zgodne, bez etykiet w wejściu. Konserwatywnie wykluczono
+wszystkie **2165 ID z 57 kolejek** bazowego `bc77240b`, a nie tylko wcześniej
+analizowane 1152 ID; dodatkowo kontrola 2126 tożsamości liga/drużyny/data.
+Powtórne runy/próby nie zwiększają liczby meczów, konflikty źródła/tożsamości
+trafiają do blokady; atomowy zapis nie nadpisuje receipt. Retencja artefaktów 90 dni.
+
+To przygotowanie **puli przyszłych prognoz**, nie zaliczony holdout. Nie ma jeszcze
+dowodu historii treningu, 48h embargo, zamknięcia cech/hipotez i planu jednej
+końcowej oceny. Wszystkie flagi walidacji/kalibracji pozostają false, niezależnie
+rozliczonych meczów holdoutu nadal **0**. Automat nie został aktywowany — oczekuje
+na odbiór PR #103; istniejący normalny freeze nadal zapisuje prognozy.
+
+**Integracja MM-06 w aplikacji.** Przygotowano ekran Audyt: lokalny import pełnego
+prywatnego JSON, oddzielną pamięć IndexedDB, walidację, ponowne liczenie głównych
+miar, 2 wykresy (kalibracja z CI i dzienny Brier), przekroje rynku/ligi/linii/p/kursu,
+porównania na wspólnej próbie i stronicowane szczegóły wszystkich rozliczeń.
+Widać p, wynik, cenę, freeze, datę wyniku, ID i hash dowodu. Data raportu jest
+oddzielona od bieżącego cyklu. Brak zmiany dziewięciu sekcji publikatora i pinu
+prywatnego repo; JSON nie trafia do publicznego builda. Import 20 801 wierszy i
+764 przekrojów przeszedł na rzeczywistym pliku. React wyrenderował obydwa wykresy
+i szczegóły bez ostrzeżeń; TypeScript/Vite build PASS. Nie wykonano wdrożenia PWA,
+przeglądu wizualnego w przeglądarce ani zapisu R2 — test offline nie oznacza produkcji.
+
+**Quality Score.** `quality_features.py` przygotowuje składniki z dowodami czasu:
+Brier na treningu tego samego rynku/wariantu, kompletność jawnie wymaganych cech,
+zgodność co najmniej dwóch p, stabilność w 3 rozłącznych oknach dat (każde >=20
+meczów), unikalność selekcji i źródłowych wyników, wykluczenie celu i 48h embargo.
+Testy potwierdzają formułę, monotoniczność i blokady. W rzeczywistych danych
+**0/14 159** etykiet ma udowodnione 48h embargo przed freeze 04.12 06:50:42 UTC:
+wszystkie znaczniki odczytu źródła są z 04.12. Nie znaczy to, że historyczne wyniki
+były nieznane, tylko że obecny zrzut nie dowodzi wcześniejszej dostępności.
+Score produkcyjny nadal null, TOP=false, żadnego pozornego historycznego score.
+
+**Lokalna walidacja rozszerzenia #103.** 40/40 testów jakości PASS bez pominięć,
+w tym 3 integracyjne na rzeczywistych plikach. 51/51 regresji selektora, publikacji,
+rezerwacji, handoff i rozdzielenia cyklu PASS. Testy PWA (6 plików) PASS; nowy
+moduł obejmuje 3 scenariusze syntetyczne i 1 rzeczywisty. Render React na realnym
+raporcie oraz syntetyczny render używany w CI PASS, bez ostrzeżeń; TypeScript/Vite
+PASS, actionlint trzech zmienionych workflow PASS. Nowe CI #103 po wysłaniu
+commitu wymaga jeszcze odczytu; wyniki zostaną dopisane poniżej.
+
+**Dalsze bramki.** Odebrać kod/CI #103 i osobno matematykę #104; nie zmieniać
+produkcyjnego pinu automatycznie. Po ewentualnym wdrożeniu kolektora sprawdzić
+rzeczywisty pierwszy receipt przed kickoff i trwałe zachowanie artefaktów.
+Dopiero po potwierdzeniu lineage i zablokowaniu eksperymentu wyodrębnić niezależny
+holdout. Żadna obecna metryka nie zatwierdza zmiany wag ani TOP. Zero dodatkowych
+płatnych zapytań API, zwiększeń budżetu, uruchomień płatnych zadań i wdrożeń Watchdoga.
+
 ## 04.12.2026 — MM-06 / MM-07, rzeczywisty audyt jakości bez zmiany produkcji
 
 **Zakres i stan.** Nowa gałąź `feat/mm-quality-audit` od `main`

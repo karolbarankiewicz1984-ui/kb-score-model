@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {validateQuality,calculate,qualityRows} from '../src/quality.ts';
+import type {QualityRow} from '../src/quality.ts';
+import {fixture} from './quality-fixture.ts';
+test('validates independent arithmetic, null prices and filters',()=>{const r=validateQuality(fixture());assert.equal(r.summary[0].simulated_roi,.5);assert.equal(r.summary[0].brier,.3400000000000001);assert.equal(qualityRows(r,'A','goals','Test','settled').length,2);assert.equal(qualityRows(r,'A','corners','all','all').length,0);});
+test('rejects corruption, alias counts, future freeze, price identity and TOP promotion',()=>{for(const mutate of [(r:any)=>r.summary[0].brier=.1,(r:any)=>r.rows.push(r.rows[0]),(r:any)=>r.rows[0].probability=NaN,(r:any)=>r.rows[0].quote.odds_captured_at_utc='2026-11-03T00:00:00Z',(r:any)=>r.rows[1].source_fixture_id='source0',(r:any)=>r.rows[0].frozen_at_utc='2026-11-03T00:00:00Z',(r:any)=>r.quality_score.top_eligible=true,(r:any)=>r.quality_score.production_score=80]){const r=fixture();mutate(r);assert.throws(()=>validateQuality(r));}});
+test('does not mutate source or treat unresolved rows as settled',()=>{const r=fixture(),before=JSON.stringify(r);validateQuality(r);assert.equal(JSON.stringify(r),before);assert.equal(calculate([] as QualityRow[]).brier,null);});
+test('real existing MM-06 report is accepted, without network', {skip:!process.env.MM_QUALITY_EVIDENCE},()=>{const r=validateQuality(JSON.parse(fs.readFileSync(process.env.MM_QUALITY_EVIDENCE+'/QUALITY_AUDIT.json','utf8')));assert.equal(r.rows.length,20801);assert.equal(r.slices.length,764);assert.equal(new Set(r.rows.filter(r=>r.status==='settled').map(r=>r.fixture_id)).size,795);});

@@ -21,6 +21,12 @@ class RealEvidenceTests(unittest.TestCase):
         cls.replay = json.loads((cls.root / "replay.json").read_text())
         cls.quality = json.loads((cls.root / "QUALITY_AUDIT.json").read_text())
 
+    def test_independent_decimal_oracle_all_settlements_and_metrics(self):
+        from tools.mm_quality_verify import verify
+        result=verify(self.quality)
+        self.assertEqual(result["settlements_checked"],14159)
+        self.assertEqual(result["metric_tables_checked"],782)
+
     def test_exact_parity_with_production_abc_summary(self):
         # Production split audit used archive BEFORE today's freeze, as its manifest states.
         source = self.root / "15816509777/reports/github_models"

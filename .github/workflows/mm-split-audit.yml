@@ -240,3 +240,39 @@ jobs:
             engine/data/github_models/settlement_verified_results.json
             engine/data/github_models/settlement_verified_events.json
           if-no-files-found: error
+      # Auxiliary receipts are isolated from the existing publication contract.
+      # No provider access, secrets, writes to frozen history, or model fitting.
+      - name: Checkout prediction-only research collector
+        id: holdout_code
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: quality_tools
+          persist-credentials: false
+      - name: Reserve future holdout predictions from existing freeze
+        id: holdout_receipt
+        if: steps.holdout_code.outcome == 'success'
+        continue-on-error: true
+        working-directory: quality_tools
+        env:
+          SOURCE_RUN: ${{ inputs.source_run || github.event.workflow_run.id }}
+          SOURCE_ATTEMPT: ${{ inputs.source_attempt || github.event.workflow_run.run_attempt }}
+          FREEZE_SHA: ${{ steps.pins.outputs.freeze }}
+        run: |
+          set -euo pipefail
+          # Fetch ONLY the fixed baseline; never run any collection workflow.
+          git -C ../engine/research_archive fetch --no-tags --depth=1 origin bc77240ba97481b278cf4e793c9e012b98bd6b64
+          python -m github_models.quality_holdout \
+            --archive ../engine/research_archive --freeze-sha "$FREEZE_SHA" \
+            --day "$FORECAST_DAY" --source-run "$SOURCE_RUN" --source-attempt "$SOURCE_ATTEMPT" \
+            --out ../holdout_receipts
+      - name: Store immutable prospective receipt (not a validation result)
+        if: steps.holdout_receipt.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: multimodel-holdout-${{ inputs.source_run || github.event.workflow_run.id }}-${{ inputs.source_attempt || github.event.workflow_run.run_attempt }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: holdout_receipts/*.json
+          retention-days: 90
+          if-no-files-found: error

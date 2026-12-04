@@ -137,3 +137,73 @@ lokalnych źródeł i bez nich są jawnie pomijane. Nie wysyłamy prywatnych dan
 Nie zmieniono kontraktu dziewięciu sekcji publikatora. Gotowe JSON są materiałem
 do prezentacji; podłączenie prywatnego audytu do ekranu PWA wymaga osobnego
 zweryfikowanego importu i przeglądu. Ta zmiana nie wdraża Watchdoga ani aplikacji.
+
+## Odbiór PR #103 — niezależna weryfikacja i ekran aplikacji
+
+`tools/mm_quality_verify.py` nie importuje kodu audytowanego. Odtwarza trafienie
+z wyniku/statystyki, liczy wszystkie podsumowania i przekroje arytmetyką Decimal
+(40 cyfr), weryfikuje przecięcia modeli i osobno przedziały głównych miar przez
+losowanie całych meczów oraz liczenie na pełnych wierszach. Tolerancja 1e-12.
+Nie traktuje powtórzonych linii jako niezależnych spotkań. Reprodukcja silnika
+na tych samych przypiętych źródłach ma identyczny SHA-256 replay.
+
+```bash
+python -m tools.mm_quality_verify --report /private/QUALITY_AUDIT.json --out /private/INDEPENDENT_REVIEW.json
+```
+
+W zakładce **Audyt** aplikacji przygotowano lokalny import pełnego
+`QUALITY_AUDIT.json`: osobną bazę IndexedDB, walidację schematu/chronologii/
+tożsamości i ponowne liczenie głównych miar. Błąd importu nie zastępuje
+poprzednich danych. Wykres kalibracji, trend Brier, przedziały, przekroje oraz
+szczegółowe rozliczenia nie korzystają z nowych żądań sieciowych. Tabela i trend
+obejmują wybrany wariant; wykres kalibracji również wybrany rynek; liga i status
+filtrują listę szczegółów. Wspólne próby prezentowane są oddzielnie od populacji
+wariantów. JSON pozostaje prywatnym plikiem, nie częścią publicznego builda.
+
+Import badawczy nie zmienia kontraktu dziewięciu sekcji publikatora ani
+bieżącego pakietu R2. Jego data jest jawnie osobna. W tej iteracji nie wdrażano
+PWA; budowa i testy nie stanowią dowodu działania w produkcji.
+
+## Prospektywne zbieranie od 05.12 — zakres automatyzacji
+
+`quality_holdout.py` czyta wyłącznie Git blobs istniejącego freeze i bazowego
+archiwum `bc77240b`. W istniejącym `mm-split-audit.yml` przygotowano końcowy,
+odizolowany etap zbierania oraz upload osobnego technicznego artefaktu
+`multimodel-holdout-RUN-ATTEMPT-AUDITRUN-AUDITATTEMPT`. Nie ma nowego workflow,
+harmonogramu, zapytania do dostawcy ani zapisu do frozen/R2. Kroki są
+`continue-on-error`: brak materiału holdoutu nie blokuje codziennej publikacji.
+Ich wynik musi być sprawdzony oddzielnie; zielony audyt nie dowodzi sukcesu kolektora.
+Przechowywanie Actions: 90 dni; przed wygaśnięciem zachować artefakty prywatnie.
+
+Wykluczenie obejmuje konserwatywnie **wszystkie 2165 ID z 57 kolejek bazowych**,
+a nie tylko 1152 ID z wcześniejszych wybranych prognoz. Sprawdza też 2126
+identyfikowalnych kombinacji ligi/drużyn/daty, żeby nowy ID nie uznał znanego meczu
+za nowy. Może to zmniejszyć pierwszą próbę; to zamierzona ochrona. Brak native ID
+jest blokadą. Freeze wszystkich sekcji i wierszy musi być spójny i >=05.12
+00:00 Warszawa, a faktyczny odbiór przed kickoff. Opóźniony audyt nie dopisze
+zakończonego meczu do próby. Prognoz nie odtwarza się retrospektywnie.
+
+Atomowy zapis nie nadpisuje istniejącego receipt, konflikt zgłasza błąd;
+`merge_receipts` wybiera pierwszy odebrany kompletny freeze całego meczu,
+deduplikuje powtórzenia i kwarantannuje konflikty/aliasy. Nie wybiera lepszego p
+lub kursu, nie czyta etykiet. Te artefakty są **pulą zarezerwowanych prognoz**,
+a nie zatwierdzonym holdoutem. `independent_validation_ready=false` dopóki brak
+potwierdzonej wersji cech, hipotez, planu pojedynczej końcowej oceny, historii
+treningu i 48h embargo. Nie oznaczać automatycznie tych meczów jako zaliczonych
+ani używać wyników do dostrajania. Aktualna zmiana przygotowuje automat; nie
+aktywuje go przed scaleniem i nie dowodzi żadnego przyszłego cyklu.
+
+## Komponenty Quality Score
+
+`quality_features.py` sprawdza dowody czasowe cech, wspólny rynek i wariant,
+powtórzone selekcje, identyfikatory źródłowych wyników, wykluczenie celu z treningu,
+48h embargo etykiet oraz trzy rozłączne okna całych dat po minimum 20 meczów.
+Zgodność wymaga co najmniej dwóch rzeczywiście zapisanych p; jeden model to
+brak komponentu. Stability nie korzysta z holdoutu. Wagi v0 pozostają arbitralną
+hipotezą, a score zawsze `experimental_unvalidated` i TOP=false.
+
+W dowodach z 04.12 wszystkie etykiety źródłowe opublikowano podczas odczytu
+04.12. Zatem 0/14159 rozliczonych wierszy ma udowodnione 48h embargo wobec
+freeze 04.12 06:50:42 UTC. Nie wolno z tego wnioskować, że wyniki były wówczas
+nieznane — brakuje wcześniejszych dowodów dostępności. Nie wyliczono fikcyjnego
+historycznego score ani nie użyto tych danych do promocji TOP.
