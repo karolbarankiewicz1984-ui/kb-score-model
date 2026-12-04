@@ -51,36 +51,39 @@ runów i hashy jest w prywatnym pakiecie dowodowym, nie w publicznym repo.
 tożsamości i 3921 bez pełnych identyfikatorów natywnych wyłączono. Brak identyfikatora
 oddzielono od rzeczywistej rozbieżności: 379 kluczy prognoz z 20 fixture trafiło do
 kwarantanny z powodu różnej tożsamości/terminu w archiwach. Nie ustalono arbitralnie,
-czy jest to przełożenie meczu czy błąd źródła. 104 174 powtórzone snapshoty pominięto;
-65 424 zmiany p między snapshotami odnotowano bez nadpisania pierwszej prognozy.
-Wynik: 20 987 unikalnych wierszy, 14 345 settled, 5244 unresolved, 1398 pending;
-805 różnych rozliczonych spotkań w całej unii. To szersza próba niż 159 fixture
+czy jest to przełożenie meczu czy błąd źródła. Dodatkowo wykryto **5 wyników
+źródłowych przypisanych każdorazowo do dwóch różnych PitchAPI ID**. Wszystkie
+186 powiązanych kluczy z 10 ID wyłączono, zamiast zawyżać niezależną próbę.
+Ta kontrola zadziałała po pierwszym pomiarze; tabela niżej zawiera już korektę. 103 088 powtórzone snapshoty pominięto;
+64 722 zmiany p między snapshotami odnotowano bez nadpisania pierwszej prognozy.
+Wynik: 20 801 unikalnych wierszy, 14 159 settled, 5244 unresolved, 1398 pending;
+795 różnych rozliczonych spotkań w całej unii. To szersza próba niż 159 fixture
 z raportu wyłącznie wycenionych kursów — nie oznacza skoku próby produkcyjnego gate.
 
 | Wariant | Pozycje rozliczone | Różne mecze | Trafność | Brier | Log Loss | Wycenione pozycje / mecze | ROI symulowane |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| A | 5303 | 805 | 78,18% | 0,166055 | 0,510088 | 189 / 105 | −8,15% |
-| B | 3529 | 788 | 81,44% | 0,147909 | 0,467960 | 91 / 76 | −2,38% |
-| C | 2051 | 674 | 85,23% | 0,124059 | 0,410459 | 34 / 32 | −1,21% |
-| SHADOW | 3462 | 577 | 50,00% | 0,177655 | 0,531257 | 518 / 110 | −13,88% |
+| A | 5231 | 795 | 78,19% | 0,166100 | 0,510351 | 189 / 105 | −8,15% |
+| B | 3485 | 778 | 81,43% | 0,148048 | 0,468518 | 91 / 76 | −2,38% |
+| C | 2017 | 664 | 85,18% | 0,124516 | 0,411883 | 34 / 32 | −1,21% |
+| SHADOW | 3426 | 571 | 50,00% | 0,178461 | 0,533184 | 518 / 110 | −13,88% |
 
 To **różne populacje**, nie ranking przewagi modeli. A/B/C to zagnieżdżone filtry,
 a SHADOW obejmuje inne rynki i obie strony (50% jest strukturalne). Przecięcia
-identycznych fixture/rynku/strony/linii/freeze: A–B 3493, A–C 2032, B–C 2032;
+identycznych fixture/rynku/strony/linii/freeze: A–B 3453, A–C 1998, B–C 1998;
 ABC–SHADOW 0 wspólnych rynków. Elo/DC porównano osobno na tej samej próbie
 zaakceptowanej przez A. Sparowane 95% CI różnicy Elo minus DC obejmuje 0:
-Brier [−0,001019; 0,003893], Log Loss [−0,004838; 0,011168]. Brak dowodu do zmiany wag.
+Brier [−0,001246; 0,003189], Log Loss [−0,004749; 0,009660]. Brak dowodu do zmiany wag.
 
 **Niepewność i błędy.** Gotowe 764 przekroje model/rynek/liga/linia/kurs/p/dzień,
 w tym rynek×liga i rynek×p. 95% CI wyliczono przez 400 deterministycznych replik
 bootstrap całymi fixture; <20 meczów oznacza próbę niewystarczającą. CI ROI:
-A [−17,60%; +1,88%], B [−16,13%; +9,12%], C [−22,47%; +17,47%],
-SHADOW [−21,40%; −4,43%]. Są to symulacje wszystkich dopasowanych pozycji przed
+A [−17,14%; +0,77%], B [−15,74%; +9,34%], C [−22,03%; +17,55%],
+SHADOW [−22,62%; −3,74%]. Są to symulacje wszystkich dopasowanych pozycji przed
 podatkiem/opłatami, nie portfel ani oficjalna wypłata. Hipotezy nadmiernej pewności:
-A faule p minus trafność +3,32 pp (CI +0,61…+6,09 pp), C rożne +4,10 pp
-(CI +0,13…+9,41 pp). Nie korygowano wielokrotnych porównań, więc nie zatwierdzają
-kalibracji. Dla p≥0,8: A i B po 299 porażek/2032 pozycje, C 303/2051,
-SHADOW 127/856; wspólnych porażek ABC nie sumować jako nowych meczów.
+A faule p minus trafność +3,33 pp (CI +0,01…+6,34 pp), C rożne +4,31 pp
+(CI −0,15…+9,53 pp). Nie korygowano wielokrotnych porównań, więc nie zatwierdzają
+kalibracji. Dla p≥0,8: A i B po 295 porażek/1998 pozycji, C 299/2017,
+SHADOW 127/844; wspólnych porażek ABC nie sumować jako nowych meczów.
 Pełne listy dowodowe i przekroje lig dostępne w lokalnym JSON. Braki mapowania,
 statystyk i niepotwierdzone jednostki fauli/kartek są błędami/brakami źródłowymi,
 oddzielonymi od nietrafionych prognoz na poprawnie rozliczonych danych.
@@ -96,7 +99,7 @@ Korekta adaptera i ponowne przeliczenie jego badawczych agregatów wymagają
 odrębnego zatwierdzenia zmiany produkcyjnej; nie korzystać z tych agregatów
 do wyboru kalibratora. Prognozy Elo/DC i progi ABC nie są przyczyną tego błędu.
 
-**MM-07.** Historyczny podział całymi dniami 60/20/20 daje 480/65/260 różnych
+**MM-07.** Historyczny podział całymi dniami 60/20/20 daje 474/63/258 różnych
 spotkań, bez overlap; jest wyłącznie próbą techniczną, bo wyniki już obejrzano.
 Przygotowano manifest przyszłego holdoutu od **05.12.2026 00:00 Warsaw**,
 wykluczający 1152 wcześniej obejrzane fixture, także kwarantannę.
@@ -117,7 +120,7 @@ opisane w [instrukcji](MULTIMODEL_QUALITY_AUDIT.md). Brak cechy, N<20 lub przeci
 czasowy daje null. Ocena nie jest p×100, nie obliczono jej pozornie na danych
 z przyszłości, TOP nadal zablokowany.
 
-**Testy i dostarczenie.** Lokalnie 23 testy jakości, 2 integracyjne na powyższych
+**Testy i dostarczenie.** Lokalnie 24 testy jakości, 2 integracyjne na powyższych
 rzeczywistych danych, 16 regresji panelu, 4 gotowości kalibracji, 11 reguł rynku.
 Actionlint istniejącego rozszerzonego CI eksportu PASS. Testy obejmują duplikaty,
 konflikty wyników/tożsamości, chronologię, NaN, błędne powiązanie kursów, różne linie,

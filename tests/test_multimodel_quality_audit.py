@@ -139,6 +139,12 @@ class QualityAuditTests(unittest.TestCase):
         self.assertEqual(len(got), 1)
         self.assertEqual(health["counts"]["missing_native_identity"], 1)
 
+    def test_multiple_native_ids_cannot_inflate_independent_sample(self):
+        got, health = normalize([row(), row(fixture_id="other_id_same_game")])
+        self.assertEqual(got, [])
+        self.assertEqual(health["counts"]["source_finals_with_multiple_native_ids"], 1)
+        self.assertEqual(health["counts"]["source_final_shared_by_native_ids"], 2)
+
     def test_no_line_vendor_zero_and_wrong_numeric_line(self):
         r = row(market="1X2", selection="1", line=None)
         attach_quotes([r], {key(r): [quote(market="1X2", selection="1", line=0)]}, {})

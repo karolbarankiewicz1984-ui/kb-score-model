@@ -67,7 +67,8 @@ treningowych w chwili dawnych prognoz nie da się potwierdzić z samych zamroże
   nie certyfikatem prospektywnej skuteczności historycznych rekomendacji.
 
 Kwarantanna rozróżnia brak identyfikatorów od sprzecznej tożsamości/terminu,
-sprzecznych wyników i różnych p dla tego samego freeze. Powtórzone snapshoty nie
+sprzecznych wyników i różnych p dla tego samego freeze. Kilka natywnych ID
+przypisanych do tego samego wyniku źródłowego jest wyłączanych z próby. Powtórzone snapshoty nie
 powiększają próby. Wybór najwcześniejszej prognozy opiera się na czasie UTC.
 Brak wyniku pozostaje nierozstrzygnięty, nie jest porażką.
 

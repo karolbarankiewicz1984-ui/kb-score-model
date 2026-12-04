@@ -54,14 +54,17 @@ class RealEvidenceTests(unittest.TestCase):
         self.assertFalse(r["production_promotion"])
         self.assertFalse(r["calibration_experiments"]["historical_independent_validation"])
         self.assertEqual(r["quality_score"]["production_score"], None)
+        source_to_native = defaultdict(set)
         for row in r["rows"]:
             self.assertLess(stamp(row["frozen_at_utc"]), stamp(row["kickoff_utc"]))
             if row["status"] == "settled":
+                source_to_native[row["source_fixture_id"]].add(row["fixture_id"])
                 self.assertTrue(row["source_fixture_id"])
                 self.assertGreater(stamp(row["result_completed_at_utc"]), stamp(row["kickoff_utc"]))
             if row["price"] is not None:
                 self.assertGreaterEqual(row["price"], 1.2)
                 self.assertLess(stamp(row["quote"]["odds_captured_at_utc"]), stamp(row["kickoff_utc"]))
+        self.assertTrue(all(len(ids) == 1 for ids in source_to_native.values()))
         historical = r["calibration_experiments"]["historical_rehearsal"]
         ids = [fid for part in historical.values() for fid in part]
         self.assertEqual(len(ids), len(set(ids)))

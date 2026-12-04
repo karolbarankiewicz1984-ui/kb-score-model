@@ -44,6 +44,7 @@ def normalize(rows):
     An unresolved first forecast is not silently replaced by a later forecast.
     """
     groups, identities, outcomes = defaultdict(list), defaultdict(set), defaultdict(set)
+    source_to_native = defaultdict(set)
     issues, rejected = Counter(), []
     for r in rows:
         try:
@@ -69,6 +70,7 @@ def normalize(rows):
                         <= stamp(r["result_published_at_utc"]) <= stamp(r["as_of_utc"])):
                     raise ValueError("outcome_chronology")
                 outcomes[key(r)].add((r["hit"], r["source_fixture_id"]))
+                source_to_native[r["source_fixture_id"]].add(r["fixture_id"])
             identities[r["fixture_id"]].add(digest([r["fixture_identity"], stamp(r["kickoff_utc"]).isoformat()]))
             groups[(r["variant"], *key(r))].append(r)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
@@ -76,11 +78,15 @@ def normalize(rows):
             issues[reason] += 1
             rejected.append({"fixture_id": r.get("fixture_id"), "reason": reason})
     accepted = []
+    aliased = set().union(*(ids for ids in source_to_native.values() if len(ids) > 1))
+    issues["source_finals_with_multiple_native_ids"] = sum(len(ids) > 1 for ids in source_to_native.values())
     for k, values in sorted(groups.items(), key=lambda x: repr(x[0])):
         values.sort(key=lambda r: (stamp(r["frozen_at_utc"]), r.get("archive", "")))
         first = values[0]
         reason = None
-        if len(identities[first["fixture_id"]]) != 1:
+        if first["fixture_id"] in aliased:
+            reason = "source_final_shared_by_native_ids"
+        elif len(identities[first["fixture_id"]]) != 1:
             reason = "conflicting_fixture_identity"
         elif len(outcomes[key(first)]) > 1:
             reason = "conflicting_outcome"
