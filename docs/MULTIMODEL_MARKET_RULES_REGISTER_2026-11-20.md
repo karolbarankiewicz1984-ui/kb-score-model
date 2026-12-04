@@ -116,8 +116,24 @@ w tym 3 integracyjne na rzeczywistych plikach. 51/51 regresji selektora, publika
 rezerwacji, handoff i rozdzielenia cyklu PASS. Testy PWA (6 plików) PASS; nowy
 moduł obejmuje 3 scenariusze syntetyczne i 1 rzeczywisty. Render React na realnym
 raporcie oraz syntetyczny render używany w CI PASS, bez ostrzeżeń; TypeScript/Vite
-PASS, actionlint trzech zmienionych workflow PASS. Nowe CI #103 po wysłaniu
-commitu wymaga jeszcze odczytu; wyniki zostaną dopisane poniżej.
+PASS, actionlint trzech zmienionych workflow PASS. Wyniki CI dokładnego commitu kodu są zapisane poniżej.
+
+**Końcowe CI i identyfikatory.** Kod rozszerzenia #103:
+`bcb249b844a13cbf2d5b75d1e873c8a06e43be72`. Wszystkie trzy CI SUCCESS:
+- `47370435403`, job `145171544365`: 16/16 regresji panelu; 40 testów jakości,
+  37 PASS i 3 rzeczywiste jawnie skipped (lokalnie 40/40 bez pominięć).
+- `47370435462`, job `145171543603`: 51/51 regresji cyklu i wydawcy PASS.
+- `47370435452`, job `145171543415`: PWA 42 testy, 41 PASS i 1 realny skipped;
+  9/9 testów prywatnego wydawcy, syntetyczny render dwóch wykresów i build PASS.
+  Artefakty: `15858522664` multimodel-pwa-build (114228 B),
+  `15857808032` multimodel-pwa-offline-verifier (67386 B). To build testowy, nie deploy.
+Logi wszystkich jobów odczytano. #104 `47369879421`, job `145169578951`:
+28+8 testów PASS; dokładny commit `92c007ca965fcbde5a0242892c4917c18c7c19ed`.
+SHA-256 prywatnych dowodów:
+- INDEPENDENT_REVIEW.json: `8278e4f7345b8ca67ceb8f81bd52f4c8f3eec7ed90314b1179729d921ec46564`;
+- DC_REVIEW.json: `fd1993ab72b7f31e6881e5d9d9fefbc2f74687725bc86dbea1138cfe5b1d7845`;
+- QUALITY_COMPONENT_REVIEW.json: `1da70fc8eedae139d26633ad872fd6b6d8a379cf7e7414169947d511b17f7f91`.
+Czystość śledzonych plików obu przypiętych checkoutów silnika/frozen potwierdzona.
 
 **Dalsze bramki.** Odebrać kod/CI #103 i osobno matematykę #104; nie zmieniać
 produkcyjnego pinu automatycznie. Po ewentualnym wdrożeniu kolektora sprawdzić
