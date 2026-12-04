@@ -22,6 +22,13 @@ on:
       - 'tests/test_github_models_oddspapi_audit_pdf.py'
       - 'tests/test_github_models_oddspapi_steps_1_4.py'
       - '.github/workflows/oddspapi-research-regression.yml'
+  pull_request:
+    branches: [codex/oddspapi-odds-layer]
+    paths:
+      - 'github_models/oddspapi_market.py'
+      - 'tests/test_oddspapi_dc_normalization.py'
+      - 'tools/dc_archive_review.py'
+      - '.github/workflows/oddspapi-research-regression.yml'
   workflow_dispatch:
 
 permissions:
@@ -47,3 +54,4 @@ jobs:
         run: |
           python -m compileall -q github_models/oddspapi_market.py github_models/oddspapi_integration.py github_models/oddspapi_collect.py github_models/oddspapi_produce.py github_models/oddspapi_report_pdf.py github_models/oddspapi_replay_audit.py github_models/oddspapi_audit_pdf.py github_models/oddspapi_outcomes.py github_models/oddspapi_market_gaps.py github_models/oddspapi_agreement_test.py github_models/oddspapi_health.py
           python -m unittest discover -s tests -p 'test_github_models_oddspapi*.py' -v
+          python -m unittest -v tests.test_oddspapi_dc_normalization tests.test_oddspapi_doublechance_20261123
