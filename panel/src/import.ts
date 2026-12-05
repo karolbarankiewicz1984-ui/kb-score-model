@@ -1,3 +1,4 @@
+import {embeddedQuality} from './quality.ts';
 import JSZip from 'jszip';
 import { SECTIONS } from './types.ts';
 import type { Manifest, Snapshot, Section, Fixture, LinkRow, Readiness } from './types.ts';
@@ -83,6 +84,8 @@ export function validate(manifest:unknown,sections:Record<Section,unknown>):Omit
  for(const k of ['distinct_fixtures_used_for_gate','fixtures_remaining_to_100_review','abc_distinct_settled_fixtures','shadow_distinct_settled_fixtures','abc_settled_quotes','shadow_settled_quotes'])count(cr[k]);
  ensure(typeof cr.holdout_evidence_available==='boolean'&&typeof cr.exact_cross_model_fixture_union_verified==='boolean','Brak statusu kalibracji');
  for(const s of SECTIONS)obj(sections[s]);
+ const mm06=embeddedQuality(sections.AUDIT);
+ if(mm06)ensure(time(mm06.report.as_of_utc)<=Math.max(time(m.audit_as_of_utc),time(obj(obj(sections.AUDIT).abc).as_of_utc)),'Audyt MM-06 po dacie migawki');
  return {manifest:m as Manifest,sections,fixtures,rows,readiness:cr as Readiness};
 }
 export function compare(next:Manifest,previous?:Manifest){if(!previous)return;for(const k of ['forecast_cutoff_utc','audit_as_of_utc'] as const)ensure(time(next[k])>=time(previous[k]),'Starsza migawka: '+k);if(time(next.forecast_cutoff_utc)===time(previous.forecast_cutoff_utc)&&time(next.audit_as_of_utc)===time(previous.audit_as_of_utc))ensure(names.filter(n=>n!=='MANIFEST.json').every(n=>next.files[n].sha256===previous.files[n].sha256&&next.files[n].bytes===previous.files[n].bytes),'Konflikt danych przy tym samym cutoff');}

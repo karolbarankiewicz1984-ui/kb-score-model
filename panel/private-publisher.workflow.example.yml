@@ -76,6 +76,16 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
               f.write(f"ready={ready}\n")
           PY
+      - name: Enrich private snapshot with independently verified MM-06 and receipt progress
+        if: steps.prepare.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ secrets.MM_SOURCE_ACTIONS_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          python -m tools.panel_quality_prepare --base "$RUNNER_TEMP/latest.zip" --out "$RUNNER_TEMP/enriched.zip"
+          mv "$RUNNER_TEMP/enriched.zip" "$RUNNER_TEMP/latest.zip"
       - name: Validate local bundle
         if: steps.prepare.outputs.ready == 'true'
         run: python -m tools.panel_publish "$RUNNER_TEMP/latest.zip"
@@ -92,4 +102,4 @@ jobs:
         run: python -m tools.panel_publish "$RUNNER_TEMP/latest.zip" --publish-private
       - name: Remove local bundle
         if: always()
-        run: rm -f "$RUNNER_TEMP/latest.zip"
+        run: rm -f "$RUNNER_TEMP/latest.zip" "$RUNNER_TEMP/enriched.zip"

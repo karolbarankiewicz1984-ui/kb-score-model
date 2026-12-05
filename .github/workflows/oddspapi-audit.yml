@@ -29,7 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: db83245f2504c1d3b11159bb049d3199a0e9d820
+          ref: 72d9f32397e2fb5dd90929f57c106ad09fedb0df
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -115,6 +115,16 @@ jobs:
           assert r['opta_non_pl_verified_foul_matches'] == 0
           print('DISCIPLINARY_COVERAGE_EVIDENCE=PASS')
           PY
+      - name: Preserve exact replay inputs before lengthy settlement
+        run: |
+          python - <<'PYCODE'
+          import hashlib,json,subprocess
+          from pathlib import Path
+          root=Path('reports/oddspapi_audit')
+          files=[*Path('audit_inputs').rglob('*.json'),*Path('frozen_source').glob('**/*.json'),*root.glob('outcomes/*.json')]
+          proof={'schema':'multimodel-audit-inputs-v1','commits':{k:subprocess.check_output(['git','-C',v,'rev-parse','HEAD'],text=True).strip() for k,v in [('adapter','.'),('extension','priced_impl'),('engine','shadow_impl'),('frozen','frozen_source')]},'files':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(files)}}
+          (root/'AUDIT_INPUTS.json').write_text(json.dumps(proof,indent=2)+'\n')
+          PYCODE
       - name: Replay A/B/C against independent results and freeze original pre-match quotes
         shell: bash
         run: |
@@ -181,6 +191,10 @@ jobs:
             reports/oddspapi_audit/REPLAY_AUDIT.json
             reports/oddspapi_audit/PRICED_SHADOW_SETTLEMENT.json
             reports/oddspapi_audit/MULTIMODEL_V2_SUPERBET_AUDIT.pdf
+            reports/oddspapi_audit/outcomes/verified_results.json
+            reports/oddspapi_audit/outcomes/verified_results_extended.json
+            reports/oddspapi_audit/outcomes/verified_events.json
+            reports/oddspapi_audit/AUDIT_INPUTS.json
             reports/oddspapi_audit/outcomes/source_manifest.json
             reports/oddspapi_audit/outcomes/independent_final_bridge_manifest.json
             reports/oddspapi_audit/MULTIMODEL_CALIBRATION_READINESS.json
