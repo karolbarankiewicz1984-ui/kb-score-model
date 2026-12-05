@@ -16,7 +16,7 @@ from pathlib import Path
 from statistics import mean
 
 from github_models.market_settlement import settle_markets
-from github_models.settlement import matching_outcomes
+from github_models.settlement import matching_outcomes, CachedHistoricalPool
 from github_models.oddspapi_market import utc
 from github_models.oddspapi_agreement_test import compare_agreement
 
@@ -122,6 +122,11 @@ def _metrics(items):
 
 def run(root, history, events, as_of_utc):
     now=utc(as_of_utc)
+    # One indexed pool per evidence source and run; no persistent cache or math changes.
+    if not isinstance(history, CachedHistoricalPool):
+        history=CachedHistoricalPool(history)
+    if not isinstance(events, CachedHistoricalPool):
+        events=CachedHistoricalPool(events)
     rows=[]
     errors=Counter()
     snapshots_seen=0
