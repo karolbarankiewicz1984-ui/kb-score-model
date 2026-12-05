@@ -70,6 +70,9 @@ def verify_intervals(expected,rows):
     # Independent row-level calculation after resampling WHOLE fixture IDs.
     groups=defaultdict(list)
     for r in rows:groups[r['fixture_id']].append(r)
+    if len(groups)<20:
+        assert expected['ci95']=={}, 'intervals require at least 20 independent fixtures'
+        return
     fixtures=sorted(groups);rng=random.Random(20261204);samples=defaultdict(list)
     for _ in range(400):
         draw=[r for _ in fixtures for r in groups[fixtures[rng.randrange(len(fixtures))]]]
@@ -87,6 +90,7 @@ def verify_intervals(expected,rows):
 
 
 def verify(report):
+    if not __debug__:raise RuntimeError('independent_verification_requires_assertions')
     settled=[r for r in report['rows'] if r['status']=='settled'];native=defaultdict(set)
     for r in settled:
         verify_hit(r);native[r['source_fixture_id']].add(r['fixture_id'])

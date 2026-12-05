@@ -1293,3 +1293,65 @@ Pełne archiwum logów [preflightu 46530891547, próba 1](https://github.com/kar
 - **Walidacja paczki.** Wrangler 4.170.0 `deploy --dry-run` zakończył się sukcesem, 4,68 KiB (gzip 1,90 KiB). Weryfikowana konfiguracja `multimodel-abc-watchdog` użyła oryginalnego `worker.mjs`, trybu `observe`, Workers Logs i dwóch Cron Triggerów `43 6 * * *` oraz `43 7 * * *`. `workers_dev` i `preview_urls` mają wartość `false`. Przełącznik `observe` ustawiono w konfiguracji tymczasowej na potrzeby walidacji.
 - **Cloudflare i stan wdrożenia.** Workers Free ma limit pięciu Cron Triggerów na konto i 10 ms CPU na wywołanie cron. Watchdog wymaga dwóch wolnych slotów. Cloudflare API zwróciło `403` przy odczycie konta bez uwierzytelnienia. Wygasło pięciominutowe żądanie autoryzacji Wrangler. Plan i zużycie Cron Triggerów na koncie MultiModel czekają na potwierdzenie. Liczba wdrożeń Watchdoga i zweryfikowanych logów produkcyjnych `observe` wynosi 0. [Limity Cloudflare Workers](https://developers.cloudflare.com/workers/platform/limits/)
 - **Odbiór.** Po autoryzacji właściciela należy potwierdzić pojemność konta, wdrożyć wyłącznie `multimodel-abc-watchdog` w `observe` i odczytać logi normalnego wywołania o 08:43 Europe/Warsaw wraz z czasem CPU. Tryb `dispatch` oczekuje na odbiór `observe` i potwierdzenie bramek z instrukcji. Liczba dodatkowych płatnych wywołań dostawców, dispatchów, zmian istniejącej aplikacji Cloudflare, konfiguracji R2, zapisów do R2 i zmian budżetu wyniosła 0. [Instrukcja Watchdoga](../ops/abc-watchdog/README.md)
+
+## 05.12.2026 — odbiór #103/#104, naprawa czasu audytu i przygotowanie dostarczania MM-06
+
+- Odczytano rejestr main oraz #103. Main `5c0a823d0faee3ce9de0d985beb04acab69abbce`
+  różni się od podstawy #103 `c34a0f0` wyłącznie sześcioma plikami danych PitchAPI;
+  brak nowych zmian kodu/workflow/rejestru. PR #103 `9bc8cb469b722ee43378e5551e347a8cf5338652`
+  ma mergeable=true/clean oraz 3/3 SUCCESS: `47370939432`, `47370939488`, `47370939456`.
+  PR #104 `92c007ca965fcbde5a0242892c4917c18c7c19ed` ma mergeable=true/clean i CI
+  `47369879421` SUCCESS. Ponowny przegląd normalizacji nie zmienia wcześniejszego
+  odbioru 601 zestawów. Ceny/frozen pozostają nienaruszone; nie aktywowano #104.
+- Pobrano pełny log anulowanego runu `47467377980`, job `145507420821`, oraz
+  artefakt `15911609442` (6892 B, CRC/SHA sprawdzone). Run rozpoczął się 05.12
+  o 02:24:52 UTC; replay ABC 02:28:22–03:25:07 UTC został przerwany na granicy
+  60-minutowego limitu joba. SHADOW/kalibracja nie wykonały się. Artefakt zawiera
+  tylko manifest źródeł, manifest bridge i coverage; brak wyników wejściowych i
+  pełnego replayu. Nie da się odtworzyć dokładnych etykiet tego runu z tego ZIP-a.
+- Przyczyna w kodzie: przypięty adapter `db83245` przekazuje zwykłe listy do ABC,
+  a jego `settlement.py` nie zawiera indeksu PR #99. Checkout SHADOW `aff5610`
+  w podkatalogu nie zmienia rootowej ścieżki importu. Osobny [PR #105](https://github.com/karolbarankiewicz1984-ui/kb-score-model/pull/105),
+  `72d9f32397e2fb5dd90929f57c106ad09fedb0df`, kopiuje dokładny zatwierdzony cache
+  `aff5610` i współdzieli go między archiwami. Nie zawiera matematyki #104.
+  Lokalnie 29 testów adaptera i 12 cache/index PASS; CI `47497477802` SUCCESS.
+  Pełny pomiar referencyjny na identycznych 25 archiwach i wynikach z 04.12 trwa;
+  kandydat ABC 35,774 s + SHADOW 27,073 s. Do zakończenia porównania pełnych
+  raportów i śladu lookupów nie uznawać pinu audytu za odebrany.
+- Poprawiono kolejność #103: receipt przed instalacją zależności i replayem.
+  Dodano zapis rzeczywistego czasu odbioru cech jakości, odrzucanie niepoprawnego p
+  i panel postępu oparty również na dacie utworzenia artefaktu GitHub. Nie
+  odtworzono żadnego historycznego dowodu przedmeczowego. Zarejestrowany początek
+  holdoutu pozostaje 05.12 00:00 Europe/Warsaw; niezależnie zwalidowane mecze 0.
+- Przygotowano opcjonalną automatyczną generację MM-06 w istniejącym prywatnym
+  publikatorze i dostarczenie przez `AUDIT.mm06` w obecnym dziewięciosekcyjnym ZIP.
+  Brak nowego workflow, endpointu, klucza R2 lub sekretu. Raport wykorzystuje
+  wyłącznie zamknięty baseline `bc77240`, więc nie ujawnia wyników przyszłego
+  holdoutu w tabelach. Cena, frozen, osiem pozostałych payloadów, bramki świeżości,
+  blokada tego samego cutoff oraz ETag nie zmieniają się. Błąd wzbogacania zachowuje
+  pakiet podstawowy, a klient zachowuje wcześniejszy lokalny raport.
+- Rzeczywisty test lokalny: bazowy ZIP 1 991 436 B; rozszerzony 3 520 992 B.
+  Importer przyjął obie wersje, 6130 bieżących pozycji identycznych, 20 801 wierszy
+  MM-06. Niezależna kontrola: 14 159 rozliczeń, 795 meczów, 782 tabele i cztery
+  główne CI PASS. Cała automatyczna ścieżka przy zastąpieniu wyłącznie transportu
+  GitHub już zweryfikowanymi plikami lokalnymi: 194,349 s, 3 527 789 B, identyczne
+  liczby rozliczeń; to NIE jest prywatny run produkcyjny ani zapis R2.
+- Dotychczasowe testy tej iteracji: 51 testów cyklu, 16 panelu i finalnie 51 jakości
+  (w tym rzeczywiste dane oraz 11 testów nowego dostarczania/proweniencji)
+  PASS. PWA: sześć plików testowych PASS, rzeczywisty raport w testach i React SSR
+  z dwoma wykresami PASS, TypeScript/Vite PASS. `actionlint` zmienionych workflow PASS.
+  Nowe testy wykazały dodatkowo błąd weryfikatora dla pustej próby — naprawiony bez
+  zmiany metryk; pusta/mała próba nie dostaje przedziału, Python -O jest odrzucany.
+- REST ponownie potwierdził istniejące `mm-publication-dispatch` i dokładnie jedną
+  regułę gałęzi `main`. Odczyt metadanych sekretów oraz MM_* variables nadal 403;
+  nie tworzono środowiska ani tokenów. Prywatne main `9751585` nadal używa pinu
+  `a3fabc2`. Ostatnie udane źródła widoczne w odczytanej historii są z 04.12
+  (`47283976595`, `47285926633`, split `47285926674`). Drugie ABC `47370173316`
+  z 04.12 zatrzymało się na rezerwacji dziennej przed dostawcą; nie ponawiano go.
+  Brak dowodu aktualnego kompletu z 05.12 — test historyczny nie uprawnia do
+  publikacji jako danych dzisiejszych.
+- Procedura osobnej aktualizacji pinu matematycznego i ograniczenia retencji
+  receipt opisane w `MULTIMODEL_QUALITY_AUDIT.md`. Produkcyjny pin kolektora to
+  `f9aa943`, pin audytu `db83245`; są rozróżnione. Instalacja PWA, prywatny dry-run,
+  rzeczywisty zapis R2 i daty aplikacji pozostają etapami odbioru. Zero dodatkowych
+  zapytań dostawców, zmian budżetu, TOP, wag, progów i wdrożeń Watchdoga.

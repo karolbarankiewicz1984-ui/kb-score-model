@@ -207,3 +207,86 @@ W dowodach z 04.12 wszystkie etykiety źródłowe opublikowano podczas odczytu
 freeze 04.12 06:50:42 UTC. Nie wolno z tego wnioskować, że wyniki były wówczas
 nieznane — brakuje wcześniejszych dowodów dostępności. Nie wyliczono fikcyjnego
 historycznego score ani nie użyto tych danych do promocji TOP.
+
+## Odbiór i przygotowanie wydania — 05.12.2026
+
+Kolektor receipt jest wykonywany po sprawdzeniu handoff i niezmiennych plików,
+**przed** instalacją zależności i replayem. Zapis artefaktu nie zależy od sukcesu
+późniejszego audytu. Nadal wymaga rzeczywistego czasu odbioru przed kickoffem;
+nie wolno uruchomić starego freeze z podmienionym zegarem. Zarejestrowany początek
+pozostaje 05.12.2026 00:00 Europe/Warsaw. Pierwszy rzeczywisty dowód może powstać
+dopiero po instalacji kolektora i normalnym udanym źródłowym cyklu.
+
+`quality_progress` dodatkowo wymaga daty utworzenia artefaktu GitHub przed meczem,
+sprawdzonego workflow na main, zgodnych źródłowych run/attempt i SHA-256 ZIP.
+Późne publikacje są odrzucone, ponowienia nie zwiększają liczby meczów. Każdy
+receipt zachowuje prawdopodobieństwa źródłowe i rzeczywistą datę odbioru cech;
+nie poświadcza dostępności danych treningowych ani kompletności przed freeze.
+Licznik obejmuje ostatnie 100 runów i retencję 90 dni; przed dłuższym eksperymentem
+potrzebny będzie odbiór trwałego archiwum dowodów. `independent_settled_fixtures=0`,
+`independent_validation_ready=false`, `score=null` i TOP=false są nadal wymagane.
+
+### Prywatne automatyczne dostarczanie MM-06
+
+Istniejący prywatny publikator może uruchomić `tools.panel_quality_prepare` po
+zbudowaniu zwykłego pakietu. Narzędzie czyta tylko istniejące artefakty GitHub i
+przypięte repozytoria: engine `aff5610842803417f6823f0d08bfd3e62eca06bf`, archiwum
+sprzed holdoutu `bc77240ba97481b278cf4e793c9e012b98bd6b64`. Pobiera do 35 ostatnich
+zweryfikowanych archiwów kursowych opublikowanych przed cutoffem raportu.
+Nie uruchamia dostawców ani nie pobiera nowych wyników sportowych. Wyniki bierze
+z dokładnego źródła już zweryfikowanego pakietu. Raport nie zawiera prognoz
+przyszłego holdoutu: wszystkie analizowane freeze pochodzą z zamkniętego baseline.
+Kontynuacja starej rejestracji nie przesuwa daty holdoutu po obejrzeniu wyników.
+
+`panel_quality_attach` wiąże hash wyników i każdą rozliczoną pozycję z surowym
+źródłem pakietu, następnie niezależnie przelicza rozliczenia i metryki. Raport,
+wynik kontroli oraz postęp receipt trafiają do opcjonalnego `AUDIT.mm06`.
+Pozostaje dziewięć sekcji, ten sam klucz `multimodel/latest.zip`, obecny prywatny
+Access endpoint i niezmienione osiem pozostałych payloadów. Nie powstaje publiczny
+artefakt MM-06 ani nowy token. Stary importer pomija dodatkowy klucz; nowy pokazuje
+raport automatycznie po zwykłej synchronizacji. JSON import pozostaje opcjonalny.
+Raport historyczny i postęp odbioru mają własne widoczne daty.
+
+Enrichment jest opcjonalny, ma limit 10 minut i zastępuje plik tymczasowy dopiero
+po pełnej walidacji. Błąd zachowuje podstawowy pakiet. Brak lub starszy raport w
+kolejnej migawce zachowuje ostatni lokalny audyt. Błąd warunkowego zapisu R2 nadal
+zachowuje poprzedni obiekt. Nie zmieniono kontroli dnia Warszawy, 48 h audytu,
+ETag ani konfliktu przy tym samym cutoff. **Pierwszego wzbogacenia nie wolno
+wymusić na już opublikowanych identycznych cutoffach**; czeka ono na następny
+normalny kompletny cykl. Udany test offline nie oznacza zapisu R2.
+
+### Oddzielny odbiór PR #104 i aktualizacji pinu matematycznego
+
+Bieżący kolektor używa `f9aa94343efff7911fddcf5957b31884e150fc31`, a nocny audyt
+używa `db83245f2504c1d3b11159bb049d3199a0e9d820`. Te piny nie są tożsame.
+Różnica f9aa→db obejmuje wyłącznie replay diagnostyczny, jego test i CI; pliki
+kolekcji, integracji i normalizacji są identyczne. PR #105 naprawia czas replayu
+bez poprawek 1X/X2/12. Jego pin dotyczy tylko audytu, nie płatnej kolekcji.
+
+Procedura po **odrębnym zatwierdzeniu matematyki PR #104**:
+
+1. Ponownie odczytać bieżące piny i przejrzeć pełną różnicę do wspólnego,
+   niezmiennego commitu zawierającego zatwierdzone #104 oraz, jeśli scalony, #105.
+   Nie przypinać ruchomej gałęzi. Zachować źródłowe ZIP-y, ceny i frozen Git.
+2. Sprawdzić CI tego dokładnego commitu, 601 zestawów, niezmienione ceny i 22 955
+   pozycji rynków rozłącznych. Agregaty sprzed i po liczyć osobno; 234 pozycji
+   agreement nie przedstawiać jako poprawy na dawnej próbie jednej pozycji.
+3. W osobnym PR przestawić produkcyjny pin `oddspapi-daily.yml`. Zmiana matematyki
+   nie jest częścią obecnego wydania. Nie uruchamiać dispatch/rerun dostawcy.
+   Wprowadzić zmianę między normalnymi cyklami, przy pustej kolejce płatnej i
+   potwierdzonych bramkach/budżecie według `MULTIMODEL_SPLIT_DESIGN.md`.
+4. W następnym zwykłym cyklu zweryfikować nowy commit, sumę p dla kompletnych DC
+   równą 2 w tolerancji zaokrągleń, ceny i freeze, dokładną próbę źródła oraz
+   aktualny preflight. Oryginalnych historycznych artefaktów nie przeliczać w miejscu.
+5. W razie problemu cofnąć wyłącznie pin na następny normalny cykl. Nie usuwać
+   dziennych rezerwacji i nie ponawiać płatnego zadania. Zachować ostatnią poprawną R2.
+
+### Ograniczenia odbioru produkcyjnego
+
+Wydanie wymaga aktualnych źródeł, zielonego CI dokładnych pinów i prywatnego
+`publish=false`. Sama zmiana kodu kolektora nie wymaga przebudowy aplikacji, więc
+po odbiorze może zacząć zbierać dowody w najbliższym normalnym cyklu. Widok PWA
+wymaga osobnego wdrożenia istniejącego builda na obecną aplikację, bez zmian
+Workera dostępowego. Dopiero rzeczywisty warunkowy zapis i kontrola dat w PWA
+potwierdzają wdrożenie dostarczania raportu. Nowych wag, progów, TOP ani Watchdoga
+nie obejmuje żaden z tych etapów.

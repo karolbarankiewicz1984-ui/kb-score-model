@@ -30,3 +30,19 @@ async function database():Promise<IDBDatabase>{return new Promise((ok,no)=>{cons
 export async function storeQuality(report:QualityReport){const db=await database();try{await new Promise<void>((ok,no)=>{const t=db.transaction('reports','readwrite');t.objectStore('reports').put(report,'active');t.oncomplete=()=>ok();t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});}finally{db.close();}}
 export async function restoreQuality():Promise<QualityReport|null>{const db=await database();try{return await new Promise((ok,no)=>{const r=db.transaction('reports','readonly').objectStore('reports').get('active');r.onsuccess=()=>{try{ok(r.result?validateQuality(r.result):null);}catch(e){no(e);}};r.onerror=()=>no(r.error);});}finally{db.close();}}
 export async function clearQuality(){const db=await database();try{await new Promise<void>((ok,no)=>{const t=db.transaction('reports','readwrite');t.objectStore('reports').delete('active');t.oncomplete=()=>ok();t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});}finally{db.close();}}
+
+export type HoldoutProgress={schema:string;as_of_utc:string;registered_start_utc:string;receipt_count:number;reserved_fixtures:number;quarantined_fixtures:number;late_publication_fixtures:number;independent_settled_fixtures:0;independent_validation_ready:false;calibration_authorized:false;top_eligible:false;status:string;blockers:string[];coverage?:string};
+export type QualityDelivery={schema:string;report:QualityReport;holdout_progress:HoldoutProgress};
+export function validateDelivery(raw:unknown):QualityDelivery{
+ const d=object(raw),p=object(d.holdout_progress),v=object(d.verification);
+ if(d.schema!=='multimodel-quality-delivery-v1'||d.delivery!=='private_existing_snapshot'||d.historical_report_has_own_cutoff!==true||v.status!=='PASS'||typeof v.report_sha256!=='string'||!/^[a-f0-9]{64}$/.test(v.report_sha256))fail();
+ validateQuality(d.report);
+ if(p.schema!=='multimodel-holdout-progress-v1'||!date(p.as_of_utc)||!date(p.registered_start_utc)||p.independent_settled_fixtures!==0||p.independent_validation_ready!==false||p.calibration_authorized!==false||p.top_eligible!==false||!['no_verified_receipts','collecting_unvalidated'].includes(p.status)||!Array.isArray(p.blockers)||p.blockers.some((s:unknown)=>typeof s!=='string'))fail();
+ for(const k of ['receipt_count','reserved_fixtures','quarantined_fixtures','late_publication_fixtures'])if(!Number.isSafeInteger(p[k])||p[k]<0)fail();
+ if(p.receipt_count===0&&p.reserved_fixtures!==0)fail();
+ return d as QualityDelivery;
+}
+export function embeddedQuality(audit:unknown):QualityDelivery|null{const a=object(audit);return a.mm06===undefined?null:validateDelivery(a.mm06);}
+export function newerQuality(previous:QualityReport|null,incoming:QualityReport|null):QualityReport|null{
+ return incoming&&(!previous||Date.parse(incoming.as_of_utc)>Date.parse(previous.as_of_utc))?incoming:previous;
+}

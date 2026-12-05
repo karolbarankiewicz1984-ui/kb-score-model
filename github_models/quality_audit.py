@@ -292,7 +292,7 @@ def engine_comparison(rows):
             "elo": metrics(left), "dixon_coles": metrics(right), "paired_difference_ci95": intervals}
 
 
-def partitions(rows, cutoff, previously_seen=()):
+def partitions(rows, cutoff, previously_seen=(), *, registered_baseline=None):
     """Historical rehearsal only; observed outcomes cannot become a fresh holdout."""
     settled = [r for r in rows if r["status"] == "settled"]
     day_ids = defaultdict(set)
@@ -303,7 +303,12 @@ def partitions(rows, cutoff, previously_seen=()):
     split = {name: sorted(set().union(*(day_ids[d] for d in subset))) if subset else []
              for name, subset in (("train", days[:a]), ("validation", days[a:b]), ("test", days[b:]))}
     seen = sorted({r["fixture_id"] for r in rows} | set(previously_seen))
-    if stamp(cutoff) <= max((stamp(r["as_of_utc"]) for r in rows), default=stamp(cutoff)):
+    if registered_baseline is not None:
+        from github_models.quality_holdout import BASELINE_SHA, START
+        if (registered_baseline != BASELINE_SHA or stamp(cutoff) != stamp(START)
+                or any(stamp(r["frozen_at_utc"]) >= stamp(START) for r in rows)):
+            raise ValueError("unregistered_or_future_holdout_in_report")
+    elif stamp(cutoff) <= max((stamp(r["as_of_utc"]) for r in rows), default=stamp(cutoff)):
         raise ValueError("holdout_must_start_after_observation")
     return {"historical_rehearsal": split, "historical_independent_validation": False,
             "reason": "outcomes_already_inspected; current_source_publication_times_are_not_historical_availability",
@@ -325,9 +330,11 @@ def holdout_eligible(row, plan, training_fixture_ids, last_training_result_publi
             and stamp(last_training_result_published) + timedelta(hours=48) <= freeze)
 
 
-def report(replay, odds_root, shadow, holdout_start):
+def report(replay, odds_root, shadow, holdout_start, *, registered_baseline=None, baseline_exclusions=()):
     if replay.get("schema") != "multimodel-quality-replay-v1" or shadow.get("schema") != "multimodel-priced-shadow-outcomes-v1":
         raise ValueError("unsupported_quality_source_schema")
+    if registered_baseline is not None and replay.get("archive_sha") != registered_baseline:
+        raise ValueError("registered_archive_mismatch")
     rows, quality = normalize(replay["rows"])
     index, quote_issues, quote_sources = quote_index(odds_root)
     attach_quotes(rows, index, shadow)
@@ -372,7 +379,8 @@ def report(replay, odds_root, shadow, holdout_start):
                      for r in settled if r["variant"] == "A" and len(r.get("model_probabilities", {})) > 1],
                 "interpretation": "source_gaps_separate_from_forecast_errors; no_model_bug_inferred_from_a_loss"},
             "calibration_experiments": partitions(rows, holdout_start,
-                (r["fixture_id"] for r in replay["rows"] if isinstance(r.get("fixture_id"), str))), "rows": rows,
+                set(baseline_exclusions) | {r["fixture_id"] for r in replay["rows"] if isinstance(r.get("fixture_id"), str)},
+                registered_baseline=registered_baseline), "rows": rows,
             "quality_score": {"status": "experimental_definition_only", "production_score": None, "top_eligible": False},
             "production_promotion": False, "paid_api_calls": 0}
 

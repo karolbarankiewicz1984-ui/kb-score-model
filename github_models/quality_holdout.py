@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 import subprocess
 
-from github_models.quality_audit import stamp, digest
+from github_models.quality_audit import stamp, digest, finite
 
 BASELINE_SHA='bc77240ba97481b278cf4e793c9e012b98bd6b64'
 START='2026-12-05T00:00:00+01:00'
@@ -65,9 +65,17 @@ def collect(bundle, baseline_queues, *, observed_at, source_run, source_attempt,
                 for r in rows:
                     if not next(iter(cutoffs))==stamp(r['frozen_at_utc'])<stamp(f['kickoff_utc']):
                         raise ValueError('forecast_freeze_mismatch')
+                    for k in ('probability','p_home','p_draw','p_away'):
+                        if k in r and (not finite(r[k]) or not 0<=r[k]<=1):raise ValueError('invalid_frozen_probability')
                     if any(k in r for k in ('hit','actual_goals','actual_events','result_published_at_utc')):
                         raise ValueError('outcome_in_prediction')
-            accepted.append(dict(fixture=f,physical_identity_sha256=digest(physical(f)),records=records))
+            accepted.append(dict(fixture=f,physical_identity_sha256=digest(physical(f)),records=records,
+                quality_feature_receipt=dict(observed_at_utc=now.isoformat(),
+                    forecast_frozen_at_utc=next(iter(cutoffs)).isoformat(),
+                    probabilities_source='immutable_records_above',
+                    present_lanes=[k for k,v in records.items() if v],
+                    native_identity_complete=True,training_result_availability_proven=False,
+                    completeness_before_forecast_proven=False,score=None,top_eligible=False)))
         except (ValueError,KeyError,TypeError) as e:reasons[str(e) if isinstance(e,ValueError) else 'incomplete_record']+=1
     return dict(schema='multimodel-holdout-receipt-v1',registered_start_utc=stamp(START).isoformat(),
                 baseline_archive_sha=BASELINE_SHA,baseline_excluded_fixtures=len(ids),baseline_ids_sha256=digest(sorted(ids)),

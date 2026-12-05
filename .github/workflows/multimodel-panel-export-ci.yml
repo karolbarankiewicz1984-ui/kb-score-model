@@ -7,6 +7,8 @@ on:
       - 'github_models/quality*.py'
       - '.github/workflows/mm-split-audit.yml'
       - 'tools/mm_quality_*.py'
+      - 'tools/panel_quality_*.py'
+      - 'panel/private-publisher.workflow.example.yml'
       - 'tests/test_multimodel_quality*.py'
       - '.github/workflows/multimodel-panel-export-ci.yml'
   workflow_dispatch:
@@ -27,4 +29,4 @@ jobs:
       - name: Offline quality diagnostics and leakage guards
         run: |
           python -m unittest discover -s tests -p 'test_multimodel_quality*.py' -v
-          python -m py_compile tools/mm_quality_replay.py tools/mm_quality_verify.py
+          python -m py_compile tools/mm_quality_replay.py tools/mm_quality_verify.py tools/panel_quality_prepare.py tools/panel_quality_attach.py
