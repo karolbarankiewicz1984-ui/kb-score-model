@@ -1355,3 +1355,44 @@ Pełne archiwum logów [preflightu 46530891547, próba 1](https://github.com/kar
   `f9aa943`, pin audytu `db83245`; są rozróżnione. Instalacja PWA, prywatny dry-run,
   rzeczywisty zapis R2 i daty aplikacji pozostają etapami odbioru. Zero dodatkowych
   zapytań dostawców, zmian budżetu, TOP, wag, progów i wdrożeń Watchdoga.
+
+### Domknięcie pomiaru i CI — 06.12.2026 (bez wdrożenia)
+
+- Pełny referencyjny replay zakończył się: ABC 3418,117 s, SHADOW 441,470 s,
+  razem **3859,587 s (64 min 20 s)**; kandydat **62,847 s**, przyspieszenie
+  **61,41×**. Identyczne wszystkie 7388 lookupów (wyniki i wyjątki) oraz całe
+  raporty ABC i SHADOW. SHA-256 ABC `fcc92d6068d712c54fef587505e41a0aec3136ca562bfd42868170877b1f63ef`,
+  SHADOW `7d8a2142c15f89f6f705843ab7fa203c785a5d6e327cbc49f5a3c66c54c39c1c`,
+  ślad `708f413be6d93f9bcc86c2d912fc7b65df7faae8c3a483f6b2d77d979e741bfc`.
+  3381 rozliczonych kursów ABC / 173 spotkania. Dodatkowo zbudowano oba PDF-y
+  i bramki kalibracji: tekst PDF i JSON bramki identyczne; kalibracja false.
+  Koszt tych końcowych kroków 0,505 s / 0,225 s. Pomiar nie obejmuje transportu
+  GitHub ani zbierania danych dostawców. Pełne metadane zapisano w
+  `MULTIMODEL_AUDIT_BENCHMARK_2026-12-05.json`. Dokładny input anulowanego runu
+  05.12 nadal niedostępny; użyto identycznych zachowanych danych 04.12 dla obu wersji.
+- Publiczny kod `c98514ca79cabbce8506d4f686215bbe7542373c` ma 3/3 CI SUCCESS:
+  `47498684898` (panel/jakość), `47498684895` (cykl), `47498684946` (PWA).
+  Finalnie lokalnie 51 testów jakości wraz z rzeczywistymi danymi PASS.
+  Sprawdzenie każdej etykiety źródłowej rozszerzonego ZIP-a także PASS.
+- Utworzono [prywatny PR #3](https://github.com/karolbarankiewicz1984-ui/multimodel-private-sync/pull/3),
+  commit `ae5c3b2f48d6d8ede590b1c01f787b710146b5a1`, pin publiczny `c98514c`.
+  CI `47624936140` SUCCESS; sześć testów prywatnych i actionlint lokalnie PASS.
+  Dedicated preflight wymaga MM-06 i pozostaje bez zapisu R2. W normalnej
+  publikacji enrichment jest opcjonalny; wykonany test dokładnego skryptu shell
+  potwierdza zachowanie bazowego ZIP przy błędzie. Nie scalono ani nie aktywowano PR.
+- Main na końcowym odczycie `e7eae58bc5f6285aa9d818ac1bafe62bebf1f834`; od
+  poprzedniego odczytu zmieniło się tylko 11 plików danych/raportów PitchAPI.
+  `git merge-tree` #103 z bieżącym main bez konfliktu (drzewo `ed90df70d9e2c797424ce92760f469b1d203ebcc`
+  przed dopisaniem niniejszego wyniku dokumentacyjnego). Brak nowego kodu produkcyjnego.
+- Normalny cykl 05.12 zakończył się późno: ABC `47541477177` SUCCESS, start
+  16:20:49 UTC; OddsPapi `47542918067` i split audyt `47542918032` SUCCESS.
+  Nie uruchomiono go w ramach tych prac. Kolektor #103 nie był wtedy na main,
+  więc nie ma prawa dopisywać wstecz przedmeczowych receiptów tego cyklu.
+  Nocny audyt `47594228116` z 06.12 ponownie cancelled, a readiness `47599413662`
+  skipped. Brak potwierdzonego aktualnego kompletu z 06.12 w odczytanej historii.
+- Stan odbioru: #103 i #105 mają przetestowany kod; #104 nadal oddzielnie wymaga
+  zatwierdzenia matematyki. Piny i szablon prywatnego wydania są przygotowane,
+  ale aktualny strict preflight, bramki/budżet, wdrożenie istniejącej PWA i zapis
+  R2 pozostają niepotwierdzone. Nie usuwano zabezpieczeń ani tagów rezerwacji.
+  Odbiór trzech kolejnych dni i niezależny holdout nie są zaliczone. Dodatkowe
+  płatne zapytania/ponowienia, zapisy R2, zmiany budżetu i wdrożenia Watchdoga: 0.
