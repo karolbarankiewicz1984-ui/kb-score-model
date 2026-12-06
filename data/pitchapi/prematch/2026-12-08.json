@@ -1,11 +1,11 @@
 {
   "schema": "pitchapi-prematch-context-v1",
   "target_date": "2026-12-08",
-  "snapshot_utc": "2026-12-05T23:15:16.285455+00:00",
+  "snapshot_utc": "2026-12-06T13:27:45.898035+00:00",
   "source": "PitchAPI",
-  "available_upcoming": 33,
-  "fixtures_collected": 33,
-  "fixtures_with_both_sides_sufficient": 33,
+  "available_upcoming": 34,
+  "fixtures_collected": 34,
+  "fixtures_with_both_sides_sufficient": 34,
   "league_errors": [],
   "fixtures": [
     {
@@ -3315,6 +3315,107 @@
             "kickoff_utc": "2026-11-07T15:00:00Z",
             "xg_for": 2.11,
             "xg_against": 0.31
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
+      "pitch_match_id": "m_0n2iGU",
+      "league": "Liga 1",
+      "league_id": "l_3uNwVX",
+      "home": "Universitario",
+      "away": "Alianza Lima",
+      "kickoff_utc": "2026-12-08T23:00:00Z",
+      "home_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.598,
+        "mean_xg_against": 1.438,
+        "source_match_ids": [
+          "m_1zqjaw",
+          "m_0MxSYU",
+          "m_1GIjBI",
+          "m_0d2vLd",
+          "m_2XO0Pf"
+        ],
+        "samples": [
+          {
+            "match_id": "m_1zqjaw",
+            "kickoff_utc": "2026-12-05T01:30:00Z",
+            "xg_for": 2.52,
+            "xg_against": 1.23
+          },
+          {
+            "match_id": "m_0MxSYU",
+            "kickoff_utc": "2026-11-29T20:00:00Z",
+            "xg_for": 0.36,
+            "xg_against": 0.34
+          },
+          {
+            "match_id": "m_1GIjBI",
+            "kickoff_utc": "2026-11-22T20:00:00Z",
+            "xg_for": 0.63,
+            "xg_against": 3.05
+          },
+          {
+            "match_id": "m_0d2vLd",
+            "kickoff_utc": "2026-11-09T01:30:00Z",
+            "xg_for": 2.14,
+            "xg_against": 1.17
+          },
+          {
+            "match_id": "m_2XO0Pf",
+            "kickoff_utc": "2026-11-05T01:30:00Z",
+            "xg_for": 2.34,
+            "xg_against": 1.4
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.932,
+        "mean_xg_against": 1.222,
+        "source_match_ids": [
+          "m_4O7awG",
+          "m_2S9dSC",
+          "m_11IOnw",
+          "m_2Yvaxv",
+          "m_4TXQ7i"
+        ],
+        "samples": [
+          {
+            "match_id": "m_4O7awG",
+            "kickoff_utc": "2026-11-21T20:30:00Z",
+            "xg_for": 3.2,
+            "xg_against": 0.56
+          },
+          {
+            "match_id": "m_2S9dSC",
+            "kickoff_utc": "2026-11-08T18:00:00Z",
+            "xg_for": 0.9,
+            "xg_against": 2.01
+          },
+          {
+            "match_id": "m_11IOnw",
+            "kickoff_utc": "2026-11-04T01:00:00Z",
+            "xg_for": 2.04,
+            "xg_against": 0.73
+          },
+          {
+            "match_id": "m_2Yvaxv",
+            "kickoff_utc": "2026-10-29T20:30:00Z",
+            "xg_for": 1.9,
+            "xg_against": 2.3
+          },
+          {
+            "match_id": "m_4TXQ7i",
+            "kickoff_utc": "2026-10-25T18:15:00Z",
+            "xg_for": 1.62,
+            "xg_against": 0.51
           }
         ]
       },
