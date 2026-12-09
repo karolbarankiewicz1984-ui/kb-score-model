@@ -14,7 +14,7 @@ try{
  const warnings=[];const previous=console.error;let html;
  try{console.error=(...args)=>warnings.push(args.join(' '));html=render(raw);}finally{console.error=previous;}
  assert.deepEqual(warnings,[],'React render warnings');
- for(const label of ['MM-06','Kalibracja:','Brier według daty','Szczegółowe rozliczenia','TOP pozostaje zablokowany','SHA-256 dowodu','Porównania na identycznych prognozach'])assert.ok(html.includes(label),label);
+ for(const label of ['MM-06','Kalibracja:','Brier według daty','Szczegółowe rozliczenia','TOP pozostaje zablokowany','SHA-256 dowodu','Porównania na identycznych prognozach','Wnioski dla wariantu','Oczekujące pozycje','Nierozstrzygnięte pozycje'])assert.ok(html.includes(label),label);
  assert.equal((html.match(/<svg /g)||[]).length,2);
  assert.ok(!html.includes('NaN'));assert.ok(!html.includes('Infinity'));
  console.log('QUALITY_REACT_RENDER=PASS; charts=2; source='+(raw?'existing real report':'synthetic'));

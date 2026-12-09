@@ -24,7 +24,23 @@ export function validateQuality(raw:unknown):QualityReport{
  r.slices.forEach(metric);for(const pair of r.paired_comparisons){const p=object(pair);metric(p.left_metrics);metric(p.right_metrics);if(!variants.includes(p.left)||!variants.includes(p.right)||p.left===p.right||p.same_exact_forecasts!==p.left_metrics.positions||p.same_exact_forecasts!==p.right_metrics.positions)fail();}
  return r as QualityReport;
 }
-export function qualityRows(report:QualityReport,variant:string,market:string,league:string,status:string){return report.rows.filter(r=>r.variant===variant&&(market==='all'||r.market===market)&&(league==='all'||r.league===league)&&(status==='all'||r.status===status));}
+export function qualityRows(report:QualityReport,variant:string,market:string,league:string,status:string){
+ return report.rows.filter(r=>r.variant===variant&&(market==='all'||r.market===market)&&(league==='all'||r.league===league)
+  &&(status==='all'||r.status===status||(status==='pending'&&r.status==='pending_future')));
+}
+
+export function pairedConclusion(pair:QualityReport['paired_comparisons'][number]):string {
+ const {left,right,left_metrics:a,right_metrics:b}=pair;
+ if (!pair.same_exact_forecasts) return 'Brak wspólnych prognoz do porównania.';
+ if (Math.min(a.independent_fixtures,b.independent_fixtures)<20) return 'Mniej niż 20 wspólnych meczów. Potrzeba dalszej obserwacji.';
+ if (a.brier===null||b.brier===null||a.log_loss===null||b.log_loss===null) return 'Brak obu miar jakości dla wspólnej próby.';
+ const brier=a.brier-b.brier,logLoss=a.log_loss-b.log_loss;
+ const brierSign=Math.abs(brier)<=1e-10?0:Math.sign(brier);
+ const logLossSign=Math.abs(logLoss)<=1e-10?0:Math.sign(logLoss);
+ if (brierSign===0&&logLossSign===0) return 'Brier i Log Loss są takie same na wspólnych prognozach.';
+ if (brierSign===logLossSign) return `Na wspólnej próbie ${brierSign<0?left:right} ma niższe wartości obu miar. To wynik opisowy tej próby.`;
+ return 'Miary nie wskazują tej samej przewagi na wspólnych prognozach.';
+}
 const DB='multimodel-quality-research-v1';
 async function database():Promise<IDBDatabase>{return new Promise((ok,no)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('reports');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(new Error('Zamknij inne okna aplikacji'));});}
 export async function storeQuality(report:QualityReport){const db=await database();try{await new Promise<void>((ok,no)=>{const t=db.transaction('reports','readwrite');t.objectStore('reports').put(report,'active');t.oncomplete=()=>ok();t.onabort=()=>no(t.error);t.onerror=()=>no(t.error);});}finally{db.close();}}
