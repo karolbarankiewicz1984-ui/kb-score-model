@@ -1,7 +1,7 @@
 {
   "schema": "pitchapi-prematch-context-v1",
   "target_date": "2026-12-12",
-  "snapshot_utc": "2026-12-09T17:56:32.087671+00:00",
+  "snapshot_utc": "2026-12-10T06:51:55.994882+00:00",
   "source": "PitchAPI",
   "available_upcoming": 160,
   "fixtures_collected": 80,
@@ -1277,16 +1277,22 @@
         "complete_samples": 5,
         "requested_samples": 5,
         "data_quality": "sufficient",
-        "mean_xg_for": 1.426,
-        "mean_xg_against": 0.998,
+        "mean_xg_for": 1.368,
+        "mean_xg_against": 1.148,
         "source_match_ids": [
+          "m_19qggZ",
           "m_28uqzt",
           "m_08z59s",
           "m_3JKUH6",
-          "m_3pLoZ3",
-          "m_4KvglU"
+          "m_3pLoZ3"
         ],
         "samples": [
+          {
+            "match_id": "m_19qggZ",
+            "kickoff_utc": "2026-12-09T19:00:00Z",
+            "xg_for": 0.81,
+            "xg_against": 2.0
+          },
           {
             "match_id": "m_28uqzt",
             "kickoff_utc": "2026-12-05T15:15:00Z",
@@ -1310,12 +1316,6 @@
             "kickoff_utc": "2026-11-08T15:15:00Z",
             "xg_for": 1.34,
             "xg_against": 1.42
-          },
-          {
-            "match_id": "m_4KvglU",
-            "kickoff_utc": "2026-10-31T15:15:00Z",
-            "xg_for": 1.1,
-            "xg_against": 1.25
           }
         ]
       },
@@ -5653,16 +5653,22 @@
         "complete_samples": 5,
         "requested_samples": 5,
         "data_quality": "sufficient",
-        "mean_xg_for": 1.658,
-        "mean_xg_against": 1.774,
+        "mean_xg_for": 1.504,
+        "mean_xg_against": 1.75,
         "source_match_ids": [
+          "m_1qnWOB",
           "m_3SO8Q5",
           "m_3v69kV",
           "m_1tRNxQ",
-          "m_3uDYqH",
-          "m_4CQtdo"
+          "m_3uDYqH"
         ],
         "samples": [
+          {
+            "match_id": "m_1qnWOB",
+            "kickoff_utc": "2026-12-09T19:45:00Z",
+            "xg_for": 0.48,
+            "xg_against": 1.37
+          },
           {
             "match_id": "m_3SO8Q5",
             "kickoff_utc": "2026-12-06T12:00:00Z",
@@ -5686,12 +5692,6 @@
             "kickoff_utc": "2026-11-21T15:00:00Z",
             "xg_for": 1.65,
             "xg_against": 3.13
-          },
-          {
-            "match_id": "m_4CQtdo",
-            "kickoff_utc": "2026-11-07T15:00:00Z",
-            "xg_for": 1.25,
-            "xg_against": 1.49
           }
         ]
       },
@@ -5855,16 +5855,22 @@
         "complete_samples": 5,
         "requested_samples": 5,
         "data_quality": "sufficient",
-        "mean_xg_for": 1.36,
-        "mean_xg_against": 0.968,
+        "mean_xg_for": 1.288,
+        "mean_xg_against": 1.064,
         "source_match_ids": [
+          "m_0GwqjM",
           "m_32DwMl",
           "m_0iCV3h",
           "m_2VV0RT",
-          "m_106nAH",
-          "m_459kUj"
+          "m_106nAH"
         ],
         "samples": [
+          {
+            "match_id": "m_0GwqjM",
+            "kickoff_utc": "2026-12-09T19:45:00Z",
+            "xg_for": 0.52,
+            "xg_against": 1.15
+          },
           {
             "match_id": "m_32DwMl",
             "kickoff_utc": "2026-12-05T15:00:00Z",
@@ -5888,12 +5894,6 @@
             "kickoff_utc": "2026-11-21T15:00:00Z",
             "xg_for": 1.42,
             "xg_against": 0.75
-          },
-          {
-            "match_id": "m_459kUj",
-            "kickoff_utc": "2026-11-07T12:30:00Z",
-            "xg_for": 0.88,
-            "xg_against": 0.67
           }
         ]
       },
