@@ -80,6 +80,9 @@ class DeliveryTest(unittest.TestCase):
                 z.writestr('MANIFEST.json',encode(m))
             original=base.read_bytes();p=progress([],as_of='2026-12-05T08:00:00Z')
             attach(base,r,p,out);current=check(out)
+            from tools.panel_quality_status import inspect
+            self.assertEqual(inspect(base),"base_only")
+            self.assertEqual(inspect(out),"verified_mm06")
             self.assertEqual(base.read_bytes(),original)
             with ZipFile(out) as z:
                 self.assertEqual(set(z.namelist()),set(data)|{'MANIFEST.json'})
@@ -120,3 +123,19 @@ class TransportGuardsTest(unittest.TestCase):
         self.assertIn('continue-on-error: true',block);self.assertIn('set -euo pipefail',block)
         self.assertLess(block.index('python -m tools.panel_quality_prepare'),block.index('mv '))
         self.assertIn('github.event.repository.private',s)
+
+class DeliveryStatusTest(unittest.TestCase):
+    def test_invalid_report_proof_never_claims_verified_delivery(self):
+        from tools.panel_quality_status import inspect
+        from tests.test_panel_private_sync import make
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"bad.zip"
+            for d in (None, {"schema":"multimodel-quality-delivery-v1","report":{},"verification":{"status":"FAIL"}}, {"schema":"multimodel-quality-delivery-v1","report":{},"verification":{"status":"PASS","report_sha256":"wrong"}}):
+                make(path,payload={"mm06":d})
+                with self.assertRaises(ValueError):inspect(path)
+
+    def test_publication_summary_preserves_existing_guards(self):
+        s=Path("panel/private-publisher.workflow.example.yml").read_text()
+        for value in ("id: enrich","id: inspect","id: write","MM06_PAYLOAD=","MM06_PUBLICATION=","GITHUB_STEP_SUMMARY","not_published","continue-on-error: true","tools.panel_quality_status","--publish-private"):
+            self.assertIn(value,s)
+        self.assertIn("steps.prepare.outputs.ready == 'true' && (inputs.publish || github.event_name == 'schedule')",s)

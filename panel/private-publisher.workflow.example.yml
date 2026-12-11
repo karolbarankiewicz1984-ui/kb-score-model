@@ -77,6 +77,7 @@ jobs:
               f.write(f"ready={ready}\n")
           PY
       - name: Enrich private snapshot with independently verified MM-06 and receipt progress
+        id: enrich
         if: steps.prepare.outputs.ready == 'true'
         continue-on-error: true
         timeout-minutes: 10
@@ -89,17 +90,52 @@ jobs:
       - name: Validate local bundle
         if: steps.prepare.outputs.ready == 'true'
         run: python -m tools.panel_publish "$RUNNER_TEMP/latest.zip"
+      - name: Identify actual validated MM-06 payload
+        id: inspect
+        if: steps.prepare.outputs.ready == 'true'
+        env:
+          ENRICH_OUTCOME: ${{ steps.enrich.outcome }}
+        run: |
+          set -euo pipefail
+          kind="$(python -m tools.panel_quality_status "$RUNNER_TEMP/latest.zip")"
+          if [[ "$ENRICH_OUTCOME" == success && "$kind" != verified_mm06 ]]; then
+            echo "Enrichment reported success without verified MM-06"; exit 1
+          fi
+          if [[ "$ENRICH_OUTCOME" != success && "$kind" != base_only ]]; then
+            echo "Unexpected enrichment state"; exit 1
+          fi
+          echo "MM06_PAYLOAD=$kind"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          if [[ "$kind" == base_only ]]; then echo "::warning::MM-06 enrichment unavailable; preserving base publication policy"; fi
       - name: Install publisher dependency
         if: steps.prepare.outputs.ready == 'true' && (inputs.publish || github.event_name == 'schedule')
         run: python -m pip install 'boto3>=1.36,<2'
       - name: Conditional write to private R2
+        id: write
         if: steps.prepare.outputs.ready == 'true' && (inputs.publish || github.event_name == 'schedule')
         env:
           MM_R2_ACCOUNT_ID: ${{ secrets.MM_R2_ACCOUNT_ID }}
           MM_R2_BUCKET: mm-data
           AWS_ACCESS_KEY_ID: ${{ secrets.MM_R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.MM_R2_SECRET_ACCESS_KEY }}
-        run: python -m tools.panel_publish "$RUNNER_TEMP/latest.zip" --publish-private
+        run: |
+          set -euo pipefail
+          python -m tools.panel_publish "$RUNNER_TEMP/latest.zip" --publish-private | tee "$RUNNER_TEMP/mm-publish.log"
+          result="$(tail -n 1 "$RUNNER_TEMP/mm-publish.log")"
+          case "$result" in published|unchanged) ;; *) echo "Unexpected publisher result"; exit 1;; esac
+          echo "MM06_PUBLICATION=$result"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+      - name: Summarize delivery without private records
+        if: always()
+        env:
+          READY: ${{ steps.prepare.outputs.ready }}
+          PREPARE_OUTCOME: ${{ steps.prepare.outcome }}
+          ENRICH_OUTCOME: ${{ steps.enrich.outcome }}
+          PAYLOAD: ${{ steps.inspect.outputs.kind }}
+          WRITE_OUTCOME: ${{ steps.write.outcome }}
+          WRITE_RESULT: ${{ steps.write.outputs.result }}
+        run: |
+          printf '## MultiModel delivery\n\n- Source selection: %s (ready=%s)\n- Enrichment: %s\n- Validated candidate: %s\n- R2 write step: %s\n- Publication result: %s\n' "$PREPARE_OUTCOME" "${READY:-unknown}" "${ENRICH_OUTCOME:-not_run}" "${PAYLOAD:-not_verified}" "${WRITE_OUTCOME:-not_run}" "${WRITE_RESULT:-not_published}" >> "$GITHUB_STEP_SUMMARY"
       - name: Remove local bundle
         if: always()
-        run: rm -f "$RUNNER_TEMP/latest.zip" "$RUNNER_TEMP/enriched.zip"
+        run: rm -f "$RUNNER_TEMP/latest.zip" "$RUNNER_TEMP/enriched.zip" "$RUNNER_TEMP/mm-publish.log"
