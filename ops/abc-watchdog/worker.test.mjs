@@ -9,6 +9,7 @@ function fixture(overrides={}){
   const response=(status,value)=>({status,text:async()=>String(value??""),json:async()=>value});
   const request=async(url,options)=>{
     if(!url.startsWith("https://api.github.com/repos/karolbarankiewicz1984-ui/kb-score-model/"))throw new Error("unexpected_host_or_repo");
+    eq(options.redirect,"manual");
     calls.push({url,method:options.method,body:options.body,auth:!!options.headers.Authorization});
     if(options.method==="POST"){
       if(overrides.networkFailure)throw new Error("network");
@@ -42,6 +43,7 @@ async function suite(check){
     ["wrong summer slot",{}, {scheduled:summer+3600000,clock:()=>summer+3600000},"outside_warsaw_window",0],
     ["dispatch",{}, {mode:"dispatch",token:"test-placeholder"},"dispatch_accepted",4],
     ["dispatch HTTP 200",{postStatus:200}, {mode:"dispatch",token:"test-placeholder"},"dispatch_accepted",4],
+    ["redirect POST not retried",{postStatus:302}, {mode:"dispatch",token:"test-placeholder"},"dispatch_unconfirmed",4],
     ["uncertain POST",{postStatus:503}, {mode:"dispatch",token:"test-placeholder"},"dispatch_unconfirmed",4],
     ["network failure POST",{networkFailure:true}, {mode:"dispatch",token:"test-placeholder"},"dispatch_unconfirmed",4]
   ];
@@ -58,6 +60,9 @@ async function suite(check){
   }
   for(const [name,overrides,opts,error,n] of [
     ["no token",{}, {mode:"dispatch"},"missing_abc_dispatch_token",0],
+    ["redirect source GET",{sourceStatus:302},{},"workflow_read_failed:302",1],
+    ["redirect history GET",{runStatus:307},{},"run_read_failed:307",2],
+    ["redirect reservation GET",{tagStatus:308},{},"claim_read_failed:308",3],
     ["source permission",{sourceStatus:403},{},"workflow_read_failed:403",1],
     ["run permission",{runStatus:403},{},"run_read_failed:403",2],
     ["malformed history",{data:{total_count:3,workflow_runs:[]}},{},"invalid_run_list",2],
@@ -73,4 +78,4 @@ async function suite(check){
   eq(r.status,"window_closed_before_dispatch");eq(f.calls.length,3);count++;
   return count;
 }
-test("ABC external watchdog safety and Warsaw timing",async()=>assert.equal(await suite(checkABC),24));
+test("ABC external watchdog safety and Warsaw timing",async()=>assert.equal(await suite(checkABC),28));
