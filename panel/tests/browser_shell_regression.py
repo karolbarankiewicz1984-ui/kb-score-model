@@ -1,12 +1,12 @@
 """Browser regression using the real generated shell and a local authenticated-asset mock.
 No network to Cloudflare, real credentials, provider calls or private data."""
-from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
 import shutil
 import threading
+import time
 from playwright.sync_api import sync_playwright, Error
 
 DIST = Path(__file__).resolve().parents[1] / "dist"
@@ -61,6 +61,17 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def wait_until(page, expression, arg=None, timeout=20):
+    # Playwright wait_for_function uses eval in the page, blocked by production CSP.
+    # Direct DevTools evaluation avoids weakening the app's CSP.
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if page.evaluate(expression, arg):
+            return
+        time.sleep(0.1)
+    raise AssertionError("Browser condition did not become true: " + expression)
+
+
 def main():
     executable = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
     if not executable:
@@ -74,7 +85,7 @@ def main():
             context = browser.new_context(viewport={"width":412,"height":839})
             page = context.new_page()
             page.goto(origin+"/", timeout=15000)
-            page.wait_for_function("!!navigator.serviceWorker.controller", timeout=15000)
+            wait_until(page, "()=>!!navigator.serviceWorker.controller")
             redirected = page.evaluate("async()=>{const r=await (await caches.open('multimodel-shell-legacy')).match('/index.html');return r.redirected}")
             assert redirected, "legacy install must store a redirected response"
             page.evaluate("""async()=>{await new Promise((ok,no)=>{const r=indexedDB.open('mm-test',1);r.onupgradeneeded=()=>r.result.createObjectStore('data');r.onsuccess=()=>{const t=r.result.transaction('data','readwrite');t.objectStore('data').put('preserved','audit');t.oncomplete=()=>{r.result.close();ok()};t.onerror=no};r.onerror=no});await caches.open('unrelated-cache')}""")
@@ -89,7 +100,7 @@ def main():
             assert "session active" in page.locator("body").inner_text()
             state["legacy"] = False
             page.evaluate("async()=>{const r=await navigator.serviceWorker.getRegistration('/');await r.update()}")
-            page.wait_for_function("async name=>{const k=await caches.keys();return k.includes(name)&&!k.includes('multimodel-shell-legacy')}",arg=CACHE,timeout=20000)
+            wait_until(page, "async name=>{const k=await caches.keys();return k.includes(name)&&!k.includes('multimodel-shell-legacy')}", CACHE)
             page.goto(origin+"/",timeout=15000)
             page.get_by_role("heading",name="MultiModel",exact=True).wait_for(timeout=15000)
             audit = page.evaluate("""()=>new Promise((ok,no)=>{const r=indexedDB.open('mm-test',1);r.onsuccess=()=>{const q=r.result.transaction('data').objectStore('data').get('audit');q.onsuccess=()=>{r.result.close();ok(q.result)};q.onerror=no};r.onerror=no})""")
