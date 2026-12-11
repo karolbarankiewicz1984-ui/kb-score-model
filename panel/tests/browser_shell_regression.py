@@ -96,6 +96,10 @@ def main():
                 print("LEGACY_REDIRECT_ERR_FAILED=REPRODUCED")
             else:
                 raise AssertionError("Expected the old redirected cache navigation failure")
+            # Chromium may still be committing its internal error document.
+            # Keep the same profile/storage but use a fresh tab for recovery.
+            page.close()
+            page = context.new_page()
             page.goto(origin+"/api/panel/session")
             assert "session active" in page.locator("body").inner_text()
             state["legacy"] = False
