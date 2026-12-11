@@ -1,0 +1,102 @@
+{
+  "status": "PASS",
+  "reference_wall_seconds": 3859.586560185,
+  "candidate_wall_seconds": 62.847255543000074,
+  "speedup": 61.41217348057899,
+  "reference": {
+    "phases": {
+      "abc_wall_seconds": 3418.116747106,
+      "abc_cpu_seconds": 3407.97332711,
+      "shadow_wall_seconds": 441.46981307900023,
+      "shadow_cpu_seconds": 441.0533065609998
+    },
+    "report_sha256": {
+      "abc": "fcc92d6068d712c54fef587505e41a0aec3136ca562bfd42868170877b1f63ef",
+      "shadow": "7d8a2142c15f89f6f705843ab7fa203c785a5d6e327cbc49f5a3c66c54c39c1c"
+    },
+    "lookup_transcript_sha256": "708f413be6d93f9bcc86c2d912fc7b65df7faae8c3a483f6b2d77d979e741bfc",
+    "lookup_calls": 7388,
+    "abc_settled": 3381,
+    "abc_fixtures": 173,
+    "paid_api_calls": 0
+  },
+  "candidate": {
+    "phases": {
+      "abc_wall_seconds": 35.77434323800003,
+      "abc_cpu_seconds": 35.709462570999996,
+      "shadow_wall_seconds": 27.072912305000045,
+      "shadow_cpu_seconds": 26.900987799
+    },
+    "report_sha256": {
+      "abc": "fcc92d6068d712c54fef587505e41a0aec3136ca562bfd42868170877b1f63ef",
+      "shadow": "7d8a2142c15f89f6f705843ab7fa203c785a5d6e327cbc49f5a3c66c54c39c1c"
+    },
+    "lookup_transcript_sha256": "708f413be6d93f9bcc86c2d912fc7b65df7faae8c3a483f6b2d77d979e741bfc",
+    "lookup_calls": 7388,
+    "abc_settled": 3381,
+    "abc_fixtures": 173,
+    "paid_api_calls": 0
+  },
+  "scope": "complete ABC and priced SHADOW settlement on identical existing evidence; excludes GitHub transport and provider collection",
+  "final_reports": {
+    "reference-v2": {
+      "pdf_and_gate_wall_seconds": 0.5047779890000044,
+      "pdf_text_sha256": "27ae3d7e5a2cfb82183ae44c1a20ebccf01dcd34c880c14acba7205ee89fd0bf",
+      "readiness_sha256": "10e4d5f6ccb1f9eed543d12856598fbfa7c16c712a6e5d2ee1dcafe4d0eb1b14",
+      "calibration_authorized": false
+    },
+    "candidate-v2": {
+      "pdf_and_gate_wall_seconds": 0.22460076900000558,
+      "pdf_text_sha256": "27ae3d7e5a2cfb82183ae44c1a20ebccf01dcd34c880c14acba7205ee89fd0bf",
+      "readiness_sha256": "10e4d5f6ccb1f9eed543d12856598fbfa7c16c712a6e5d2ee1dcafe4d0eb1b14",
+      "calibration_authorized": false
+    }
+  },
+  "source_inputs_manifest_sha256": "79c3e2780ec1067cd96b4e5eb680ead045341cc34f78e71646706bab484f1638",
+  "reference-v2_sources": {
+    "history_sha256": "cdb2e89f1568f0d6686570e5f8492b12e022885346187518539f7db2eb5408e7",
+    "events_sha256": "8fa0c85f367674c3ee9321bbd9f0972848c3121559a148653137518719a89458",
+    "as_of_utc": "2026-12-04T07:01:42Z",
+    "modules": {
+      "github_models.oddspapi_replay_audit": {
+        "path": "/workspace/scratch/multimodel-audit-reference/github_models/oddspapi_replay_audit.py",
+        "sha256": "961f09bdbc6533055a5366463969781b073153c6ac59b6474230d299ab1eb0c6"
+      },
+      "github_models.market_settlement": {
+        "path": "/workspace/scratch/multimodel-audit-reference/github_models/market_settlement.py",
+        "sha256": "041560de1e8278471a5f154000972fa94a40e2ba1c9aa823ded9c24d91e2d0db"
+      },
+      "github_models.shadow_audit": {
+        "path": "/workspace/scratch/multimodel-quality-evidence/engine/github_models/shadow_audit.py",
+        "sha256": "d817b9204267ebd473da28b1de8e4345fbe18162194161c4c0543f410d02248c"
+      },
+      "github_models.settlement": {
+        "path": "/workspace/scratch/multimodel-audit-reference/github_models/settlement.py",
+        "sha256": "b2a4b2d907551b861996a28c9ae6ebfc228bdb6e73a045dcc8617429d5a96035"
+      }
+    }
+  },
+  "candidate-v2_sources": {
+    "history_sha256": "cdb2e89f1568f0d6686570e5f8492b12e022885346187518539f7db2eb5408e7",
+    "events_sha256": "8fa0c85f367674c3ee9321bbd9f0972848c3121559a148653137518719a89458",
+    "as_of_utc": "2026-12-04T07:01:42Z",
+    "modules": {
+      "github_models.oddspapi_replay_audit": {
+        "path": "/workspace/scratch/multimodel-audit-performance/github_models/oddspapi_replay_audit.py",
+        "sha256": "a5018b30b21c72b3093a9a3a0a646b2fc56cd8b16bfd97d5ce80d9722e92b87a"
+      },
+      "github_models.market_settlement": {
+        "path": "/workspace/scratch/multimodel-audit-performance/github_models/market_settlement.py",
+        "sha256": "041560de1e8278471a5f154000972fa94a40e2ba1c9aa823ded9c24d91e2d0db"
+      },
+      "github_models.shadow_audit": {
+        "path": "/workspace/scratch/multimodel-quality-evidence/engine/github_models/shadow_audit.py",
+        "sha256": "d817b9204267ebd473da28b1de8e4345fbe18162194161c4c0543f410d02248c"
+      },
+      "github_models.settlement": {
+        "path": "/workspace/scratch/multimodel-audit-performance/github_models/settlement.py",
+        "sha256": "84ed2eaeec0f30244aa1338182e7f8bf977465d60d48c69d17ba4d0d3fd1e43b"
+      }
+    }
+  }
+}

@@ -4,3 +4,5 @@ input[type=number]{width:100%;min-height:44px;margin-top:5px;padding:10px;border
 .source-freshness { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; margin: 0 0 10px; }
 .source-freshness dt { font-weight: 700; }
 .source-freshness dd { margin: 2px 0 0; }
+
+.quality-scroll{overflow-x:auto;margin:1rem 0}.quality-scroll table{border-collapse:collapse;min-width:800px;width:100%;font-size:.85rem}.quality-scroll th,.quality-scroll td{padding:.65rem;text-align:left;border-bottom:1px solid #53617a}.quality-scroll caption{text-align:left;padding:.6rem 0}.quality-scroll small{display:block;max-width:22rem}.quality-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem}.quality-charts figure{margin:.5rem 0}.quality-charts svg{width:100%;max-height:300px}.quality-charts text{fill:currentColor;font-size:10px}.quality-row{padding:.8rem 0;border-bottom:1px solid #53617a}.quality-row summary{cursor:pointer}.quality-row small{overflow-wrap:anywhere;display:block}.quality-view input[type=file]{max-width:100%;padding:.5rem 0}

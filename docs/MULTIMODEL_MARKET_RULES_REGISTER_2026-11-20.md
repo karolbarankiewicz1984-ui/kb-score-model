@@ -1,5 +1,298 @@
 # MultiModel V2 — rejestr zasad rynków i plan ich rozliczania
 
+## 04.12.2026 — odbiór #103, kandydat korekty DC, holdout i ekran MM-06
+
+**Przegląd stanu wejściowego.** Przejrzano #103 na `8b1164354b2ef139196b615f94ddcf7e3001040f`;
+oba CI były SUCCESS: `47313567248` (job `144974768212`) oraz
+`47313567255` (job `144974768118`). Dotychczasowy CI nie wykonywał prywatnych
+testów rzeczywistych, tylko jawnie je pomijał. Nie traktowano zielonego CI jako
+dowodu reprodukcji danych. Przegląd i niezależne obliczenia wykonano w tej samej
+sesji przez inny tor obliczeniowy, nie przez drugiego recenzenta ani formalne
+zatwierdzenie GitHub. Nie scalano ani nie wdrażano żadnej zmiany.
+
+**Niezależna weryfikacja jakości.** Nowy `tools/mm_quality_verify.py` nie importuje
+kodów obliczeń audytu. Zweryfikował wszystkie **14 159 trafień/rozliczeń**, na
+podstawie rzeczywistych wyników/statystyk i reguły rynku, **795 różnych meczów**,
+**782 tabele miar** (4 podsumowania, 764 przekroje, 12 stron porównań sparowanych,
+2 silniki), w arytmetyce Decimal o precyzji 40 cyfr. Brak różnic >1e-12 dla
+trafności, Brier, Log Loss, ROI i liczebności. Sprawdzono także cztery zestawy
+95% CI głównych miar niezależnym losowaniem całych meczów i liczeniem na pełnych
+wierszach. Nie mylić tego z zewnętrznym potwierdzeniem wypłaty Superbet lub
+brakiem historycznego leakage treningu — te ograniczenia pozostają.
+
+Ponowny rzeczywisty replay **46 archiwów / 131 766 wierszy** na tych samych
+przypiętych checkoutach daje identyczny SHA-256
+`da5344af99d05fc25d8c3f941452c79e6067f0a6d4e43237a1d7df1ef990c2e0`.
+Ponowne wygenerowanie całego QUALITY_AUDIT daje identyczny hash
+`487d2f4cc28408039669a160ce393fb44c147ab9956d84591f3d412d01a9cb8d`.
+Oryginalnych źródeł nie nadpisano; nowe pliki mają osobne nazwy.
+Wyniki tabeli z poprzedniej sekcji pozostają aktualne, nie są nowym cyklem danych.
+
+**Korekta adaptera — osobny [PR #104](https://github.com/karolbarankiewicz1984-ui/kb-score-model/pull/104).**
+Gałąź `fix/oddspapi-double-chance` do `codex/oddspapi-odds-layer`, commit
+`92c007ca965fcbde5a0242892c4917c18c7c19ed`, baza produkcyjnego adaptera `db83245f`.
+Kandydat przyjmuje jawne założenie proporcjonalnej marży i dla pełnego zestawu
+wyznacza `2*(1/odds)/sum(1/odds)`. To suma 2 dla nakładających się zdarzeń,
+z kontrolą wynikających prawdopodobieństw 1/X/2, pełnej tożsamości,
+braku player-prop i spójnego bukmachera/okresu. Niespójnych cen nie obcina:
+zwraca brak benchmarku. Matematyka i zaokrąglenia rynków rozłącznych pozostają
+identyczne. Nie zmieniono produkcyjnego pinu ani wag/progów modeli.
+
+**601/601** wcześniej zweryfikowanych pełnych zestawów przetestowano przez
+rzeczywistą funkcję normalizacji snapshotu. Wszystkie są spójne po korekcie;
+nie było rzeczywistego zestawu wymagającego blokady (blokady testowano syntetycznie).
+Z 25 oryginalnych ZIP-ów odczytano 24 overlaye; artefakt `14183989728` nie ma
+overlayu i jest jawnie wykazany. 2212 wierszy DC otrzymało skorygowany benchmark
+w **pochodnych plikach badawczych**, 22 955 pozostałych porównań nie zmieniło się.
+Sprawdzono CRC/hash ZIP, dokładne powiązanie ceny/ID/czasu z collection.json;
+sieć Pythona w narzędziu `tools/dc_archive_review.py` jest zablokowana.
+
+Przed/po użyto identycznych archiwów, wyników z 04.12 i cutoff 07:01:42 UTC,
+oryginalnego kodu replay/settlement adaptera: 21 295 kwalifikujących się zapisów,
+4379 unikalnych wyborów, **3381 rozliczonych / 173 mecze**. To inny zakres niż
+produkcyjny raport z 03.12 (3053/159); nie wolno mieszać tych dwóch cutoffów.
+
+| Wspólna próba / miara | Przed | Po |
+|---|---:|---:|
+| DC, mieszanka 50/50: pozycje / mecze | 255 / 111 | 255 / 111 |
+| DC, mieszanka 50/50: Brier | 0,241674 | 0,216056 |
+| DC, mieszanka 50/50: Log Loss | 0,676726 | 0,623163 |
+| DC, mieszanka 50/50: ROI symulowane | −9,6157% | −9,6157% |
+| Wszystkie rynki, 50/50: Brier | 0,205805 | 0,203872 |
+| Wszystkie rynki, 50/50: Log Loss | 0,597983 | 0,593943 |
+| Filtr zgodności DC: pozycje / mecze | 1 / 1 | 234 / 110 |
+
+`model_only`, statusy i unia rozliczonych ID są identyczne. Ogólne model-only:
+Brier 0,204864, Log Loss 0,596449, ROI −10,3780%. Zmiana filtra zgodności oznacza
+**zmianę populacji**, nie sparowany dowód poprawy prognoz. Poprawa mieszanki
+usuwa błąd benchmarku; nie uzasadnia strojenia produkcji na tej retrospektywnej
+próbie. Pełne raporty przed/po i manifest źródeł zachowano prywatnie.
+Lokalne testy adaptera: **36 PASS** (28 dotychczasowych + 4 archiwalnego DC +
+4 nowych). [CI #104 `47369879421`](https://github.com/karolbarankiewicz1984-ui/kb-score-model/actions/runs/47369879421)
+SUCCESS na dokładnym powyższym SHA; GitHub potwierdził mergeable=true.
+PR pozostaje niescalony, wdrożenie matematyki wymaga odrębnego zatwierdzenia.
+
+**Przygotowany automat przyszłych danych.** `quality_holdout.py` czyta tylko
+zamrożone Git blobs. W istniejącym `mm-split-audit.yml` przygotowano pomocniczy
+kolektor i osobny artefakt po normalnym audycie. Brak nowego workflow, harmonogramu,
+API, modyfikacji historycznego freeze lub R2. Awaria pomocniczych kroków nie
+blokuje dotychczasowego audytu/publikacji; ich stan trzeba odczytywać oddzielnie.
+Granica: **05.12.2026 00:00 Warszawa**; odbiór musi nastąpić przed kickoff,
+wszystkie czasy freeze są zgodne, bez etykiet w wejściu. Konserwatywnie wykluczono
+wszystkie **2165 ID z 57 kolejek** bazowego `bc77240b`, a nie tylko wcześniej
+analizowane 1152 ID; dodatkowo kontrola 2126 tożsamości liga/drużyny/data.
+Powtórne runy/próby nie zwiększają liczby meczów, konflikty źródła/tożsamości
+trafiają do blokady; atomowy zapis nie nadpisuje receipt. Retencja artefaktów 90 dni.
+
+To przygotowanie **puli przyszłych prognoz**, nie zaliczony holdout. Nie ma jeszcze
+dowodu historii treningu, 48h embargo, zamknięcia cech/hipotez i planu jednej
+końcowej oceny. Wszystkie flagi walidacji/kalibracji pozostają false, niezależnie
+rozliczonych meczów holdoutu nadal **0**. Automat nie został aktywowany — oczekuje
+na odbiór PR #103; istniejący normalny freeze nadal zapisuje prognozy.
+
+**Integracja MM-06 w aplikacji.** Przygotowano ekran Audyt: lokalny import pełnego
+prywatnego JSON, oddzielną pamięć IndexedDB, walidację, ponowne liczenie głównych
+miar, 2 wykresy (kalibracja z CI i dzienny Brier), przekroje rynku/ligi/linii/p/kursu,
+porównania na wspólnej próbie i stronicowane szczegóły wszystkich rozliczeń.
+Widać p, wynik, cenę, freeze, datę wyniku, ID i hash dowodu. Data raportu jest
+oddzielona od bieżącego cyklu. Brak zmiany dziewięciu sekcji publikatora i pinu
+prywatnego repo; JSON nie trafia do publicznego builda. Import 20 801 wierszy i
+764 przekrojów przeszedł na rzeczywistym pliku. React wyrenderował obydwa wykresy
+i szczegóły bez ostrzeżeń; TypeScript/Vite build PASS. Nie wykonano wdrożenia PWA,
+przeglądu wizualnego w przeglądarce ani zapisu R2 — test offline nie oznacza produkcji.
+
+**Quality Score.** `quality_features.py` przygotowuje składniki z dowodami czasu:
+Brier na treningu tego samego rynku/wariantu, kompletność jawnie wymaganych cech,
+zgodność co najmniej dwóch p, stabilność w 3 rozłącznych oknach dat (każde >=20
+meczów), unikalność selekcji i źródłowych wyników, wykluczenie celu i 48h embargo.
+Testy potwierdzają formułę, monotoniczność i blokady. W rzeczywistych danych
+**0/14 159** etykiet ma udowodnione 48h embargo przed freeze 04.12 06:50:42 UTC:
+wszystkie znaczniki odczytu źródła są z 04.12. Nie znaczy to, że historyczne wyniki
+były nieznane, tylko że obecny zrzut nie dowodzi wcześniejszej dostępności.
+Score produkcyjny nadal null, TOP=false, żadnego pozornego historycznego score.
+
+**Lokalna walidacja rozszerzenia #103.** 40/40 testów jakości PASS bez pominięć,
+w tym 3 integracyjne na rzeczywistych plikach. 51/51 regresji selektora, publikacji,
+rezerwacji, handoff i rozdzielenia cyklu PASS. Testy PWA (6 plików) PASS; nowy
+moduł obejmuje 3 scenariusze syntetyczne i 1 rzeczywisty. Render React na realnym
+raporcie oraz syntetyczny render używany w CI PASS, bez ostrzeżeń; TypeScript/Vite
+PASS, actionlint trzech zmienionych workflow PASS. Wyniki CI dokładnego commitu kodu są zapisane poniżej.
+
+**Końcowe CI i identyfikatory.** Kod rozszerzenia #103:
+`bcb249b844a13cbf2d5b75d1e873c8a06e43be72`. Wszystkie trzy CI SUCCESS:
+- `47370435403`, job `145171544365`: 16/16 regresji panelu; 40 testów jakości,
+  37 PASS i 3 rzeczywiste jawnie skipped (lokalnie 40/40 bez pominięć).
+- `47370435462`, job `145171543603`: 51/51 regresji cyklu i wydawcy PASS.
+- `47370435452`, job `145171543415`: PWA 42 testy, 41 PASS i 1 realny skipped;
+  9/9 testów prywatnego wydawcy, syntetyczny render dwóch wykresów i build PASS.
+  Artefakty: `15858522664` multimodel-pwa-build (114228 B),
+  `15857808032` multimodel-pwa-offline-verifier (67386 B). To build testowy, nie deploy.
+Logi wszystkich jobów odczytano. #104 `47369879421`, job `145169578951`:
+28+8 testów PASS; dokładny commit `92c007ca965fcbde5a0242892c4917c18c7c19ed`.
+SHA-256 prywatnych dowodów:
+- INDEPENDENT_REVIEW.json: `8278e4f7345b8ca67ceb8f81bd52f4c8f3eec7ed90314b1179729d921ec46564`;
+- DC_REVIEW.json: `fd1993ab72b7f31e6881e5d9d9fefbc2f74687725bc86dbea1138cfe5b1d7845`;
+- QUALITY_COMPONENT_REVIEW.json: `1da70fc8eedae139d26633ad872fd6b6d8a379cf7e7414169947d511b17f7f91`.
+Czystość śledzonych plików obu przypiętych checkoutów silnika/frozen potwierdzona.
+
+**Dalsze bramki.** Odebrać kod/CI #103 i osobno matematykę #104; nie zmieniać
+produkcyjnego pinu automatycznie. Po ewentualnym wdrożeniu kolektora sprawdzić
+rzeczywisty pierwszy receipt przed kickoff i trwałe zachowanie artefaktów.
+Dopiero po potwierdzeniu lineage i zablokowaniu eksperymentu wyodrębnić niezależny
+holdout. Żadna obecna metryka nie zatwierdza zmiany wag ani TOP. Zero dodatkowych
+płatnych zapytań API, zwiększeń budżetu, uruchomień płatnych zadań i wdrożeń Watchdoga.
+
+## 04.12.2026 — MM-06 / MM-07, rzeczywisty audyt jakości bez zmiany produkcji
+
+**Zakres i stan.** Nowa gałąź `feat/mm-quality-audit` od `main`
+`c34a0f04952888ac7876ed816079d639133c0477`. Odczytano rejestr, historię PR
+#93–#102, kod filtrów/rozliczeń/panelu i istniejące artefakty. Zachowano zakończone
+wdrożenie #100/#2. Nie wdrażano Watchdoga, nie zmieniano parametrów, harmonogramów,
+bramek, źródłowych archiwów ani R2. Zero dodatkowych płatnych zapytań API.
+
+**Dowody wejściowe.** Audyt kursowy [47197027858](https://github.com/karolbarankiewicz1984-ui/kb-score-model/actions/runs/47197027858),
+próba 1, SUCCESS, artefakt `15775936258` z 03.12, SHA-256
+`247e57f784c4a7692b195bf5b74a26db81f1ce69da7ebd25edd531ad7ea635cc`.
+Ma 3053 wycenione rozliczenia ABC / 159 fixture i 668 SHADOW / 142 fixture.
+Nowsze, pełne dane wynikowe pochodzą ze split-audit `47285926674`, artefakt
+`15816509777`, SHA-256 `1b35aaad4cd7f031dd4a01546059e9fde79605a71f1c855fcb9c1dc3d124a5c6`.
+Jego manifest wskazuje silnik `aff5610842803417f6823f0d08bfd3e62eca06bf`, archiwum
+przed freeze `544df3476db4f26f5d25d22f64eeaf24421536c3`, po freeze
+`bc77240ba97481b278cf4e793c9e012b98bd6b64`, cutoff audytu 04.12 08:01:42 Warsaw.
+Pliki zawierają 43 114 wyników i 26 016 rekordów statystyk. Ich aktualny czas
+publikacji oznacza odczyt 04.12, nie historyczny czas dostępności dla treningu.
+
+**Kompletność bieżącego wejścia.** Forecast `47283976595`, próba 1, artefakt
+`15817612518`, SHA-256 `b2f62709c23baebbb6277582904568cd9508cc9589126e82584548e609ad390a`.
+510 fixture, brak missing/invalid/partial dates, 479 prognoz bazowych z 240 fixture,
+6494 ocen rynków, 4696 kandydatur ABC (A 2148, B 1515, C 1033).
+XGBoost jest niedostępny dla wszystkich 510; blokady Elo 271 i Dixon–Coles 270.
+Rynki mają 1080 wpisów `team_mapping_unverified` i 208 `insufficient_verified_history`
+(to wpisy przyczyn, nie tyle różnych spotkań). Kursy `47285926633`, artefakt
+`15818225820`, SHA-256 `38e9751d8632fb40e9b43a237941ae4b757135a30db87ba8e04a3fd3507b6cde`.
+Kolejka jest identyczna bajtowo z prognozą; SOURCE_CYCLE wskazuje dokładny run
+`47283976595` i próbę 1. Hash kolejki `c112f9ea447c3ec145c71c79bda9ea5698af612ded59a4f25accc9e39bb0022c`.
+
+**Nowy kod analityczny.** `tools/mm_quality_replay.py` korzysta z istniejących
+`abc_settlement.audit`, `shadow_audit.settle_one` i `matching_outcomes` na czystych,
+przypiętych checkoutach; sieć Pythona jest zablokowana. W 46 archiwach odtworzono
+131 766 wierszy ABC/SHADOW. Kontrola identycznego zakresu 45 archiwów przed
+dzisiejszym freeze potwierdziła pełny parytet podsumowań produkcyjnego ABC:
+98 354 wiersze wejściowe, 16 199 po dotychczasowej deduplikacji, identyczne trafienia,
+Brier i Log Loss. Dodatkowy dzisiejszy freeze dodaje tylko nierozliczone pozycje.
+
+`github_models/quality_audit.py` zachowuje szczegółowe powiązanie prognoza → wynik
+źródłowy → cena, hash dowodu, czasy, ligę, linię i model. Wybiera najwcześniejszy
+freeze po czasie UTC, blokuje konflikty i nie traktuje braków jako porażek.
+Wymaga dokładnego freeze/p/strony/linii i kursu ≥1,20; nie przypisuje późniejszej
+ceny do wcześniejszej prognozy. Sprawdzono CRC, rozmiary i SHA-256 wszystkich
+25 dostępnych ZIP-ów `oddspapi-daily` z 15.11–04.12. Pełny manifest tych 25 źródeł,
+runów i hashy jest w prywatnym pakiecie dowodowym, nie w publicznym repo.
+
+**Jakość danych po rygorystycznym filtrowaniu.** 543 wiersze bez zamrożonej
+tożsamości i 3921 bez pełnych identyfikatorów natywnych wyłączono. Brak identyfikatora
+oddzielono od rzeczywistej rozbieżności: 379 kluczy prognoz z 20 fixture trafiło do
+kwarantanny z powodu różnej tożsamości/terminu w archiwach. Nie ustalono arbitralnie,
+czy jest to przełożenie meczu czy błąd źródła. Dodatkowo wykryto **5 wyników
+źródłowych przypisanych każdorazowo do dwóch różnych PitchAPI ID**. Wszystkie
+186 powiązanych kluczy z 10 ID wyłączono, zamiast zawyżać niezależną próbę.
+Ta kontrola zadziałała po pierwszym pomiarze; tabela niżej zawiera już korektę. 103 088 powtórzone snapshoty pominięto;
+64 722 zmiany p między snapshotami odnotowano bez nadpisania pierwszej prognozy.
+Wynik: 20 801 unikalnych wierszy, 14 159 settled, 5244 unresolved, 1398 pending;
+795 różnych rozliczonych spotkań w całej unii. To szersza próba niż 159 fixture
+z raportu wyłącznie wycenionych kursów — nie oznacza skoku próby produkcyjnego gate.
+
+| Wariant | Pozycje rozliczone | Różne mecze | Trafność | Brier | Log Loss | Wycenione pozycje / mecze | ROI symulowane |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 5231 | 795 | 78,19% | 0,166100 | 0,510351 | 189 / 105 | −8,15% |
+| B | 3485 | 778 | 81,43% | 0,148048 | 0,468518 | 91 / 76 | −2,38% |
+| C | 2017 | 664 | 85,18% | 0,124516 | 0,411883 | 34 / 32 | −1,21% |
+| SHADOW | 3426 | 571 | 50,00% | 0,178461 | 0,533184 | 518 / 110 | −13,88% |
+
+To **różne populacje**, nie ranking przewagi modeli. A/B/C to zagnieżdżone filtry,
+a SHADOW obejmuje inne rynki i obie strony (50% jest strukturalne). Przecięcia
+identycznych fixture/rynku/strony/linii/freeze: A–B 3453, A–C 1998, B–C 1998;
+ABC–SHADOW 0 wspólnych rynków. Elo/DC porównano osobno na tej samej próbie
+zaakceptowanej przez A. Sparowane 95% CI różnicy Elo minus DC obejmuje 0:
+Brier [−0,001246; 0,003189], Log Loss [−0,004749; 0,009660]. Brak dowodu do zmiany wag.
+
+**Niepewność i błędy.** Gotowe 764 przekroje model/rynek/liga/linia/kurs/p/dzień,
+w tym rynek×liga i rynek×p. 95% CI wyliczono przez 400 deterministycznych replik
+bootstrap całymi fixture; <20 meczów oznacza próbę niewystarczającą. CI ROI:
+A [−17,14%; +0,77%], B [−15,74%; +9,34%], C [−22,03%; +17,55%],
+SHADOW [−22,62%; −3,74%]. Są to symulacje wszystkich dopasowanych pozycji przed
+podatkiem/opłatami, nie portfel ani oficjalna wypłata. Hipotezy nadmiernej pewności:
+A faule p minus trafność +3,33 pp (CI +0,01…+6,34 pp), C rożne +4,31 pp
+(CI −0,15…+9,53 pp). Nie korygowano wielokrotnych porównań, więc nie zatwierdzają
+kalibracji. Dla p≥0,8: A i B po 295 porażek/1998 pozycji, C 299/2017,
+SHADOW 127/844; wspólnych porażek ABC nie sumować jako nowych meczów.
+Pełne listy dowodowe i przekroje lig dostępne w lokalnym JSON. Braki mapowania,
+statystyk i niepotwierdzone jednostki fauli/kartek są błędami/brakami źródłowymi,
+oddzielonymi od nietrafionych prognoz na poprawnie rozliczonych danych.
+
+**Potwierdzony błąd matematyczny benchmarku kursowego.** Adapter OddsPapi
+`db83245f`, `oddspapi_market.normalize_snapshot`, normalizuje kompletne zestawy
+do sumy 1 także dla nakładających się 1X/X2/12. Wszystkie **601 pełnych zestawów**
+w archiwach mają sumę ≈1 zamiast 2. Zaniża to `market_no_vig_probability` i
+zanieczyszcza historyczne testy zgodności oraz mieszanki 50/50. Nowy audyt
+wyklucza ten benchmark, wykazuje liczbę przypadków, zachowuje ceny do ROI.
+Nie zmieniono źródłowej matematyki produkcyjnej ani zapisanych ofert.
+Korekta adaptera i ponowne przeliczenie jego badawczych agregatów wymagają
+odrębnego zatwierdzenia zmiany produkcyjnej; nie korzystać z tych agregatów
+do wyboru kalibratora. Prognozy Elo/DC i progi ABC nie są przyczyną tego błędu.
+
+**MM-07.** Historyczny podział całymi dniami 60/20/20 daje 474/63/258 różnych
+spotkań, bez overlap; jest wyłącznie próbą techniczną, bo wyniki już obejrzano.
+Przygotowano manifest przyszłego holdoutu od **05.12.2026 00:00 Warsaw**,
+wykluczający 1152 wcześniej obejrzane fixture, także kwarantannę.
+`holdout_eligible` egzekwuje nowe ID, freeze po granicy, kickoff po freeze,
+brak overlap treningu i 48h od publikacji ostatniej etykiety treningowej.
+Wynik przyszłego holdoutu **0 niezależnie rozliczonych meczów**, brak dopasowania
+kalibratora, `calibration_authorized=false`. Pełna historia cech treningowych
+i prospektywna historia wersji filtra nie są udowodnione. Replay stosuje dzisiejszy
+zatwierdzony filtr do zamrożonych p; nie dowodzi historycznego wydania wszystkich
+rekomendacji (szczególnie double chance dodanego później).
+
+**Quality Score.** `abc_filter.py` zwraca `v2_score="not_computed"`, polityka
+czeka na zweryfikowane cechy, a `panel_links.py` jawnie ustawia `quality_score=None`.
+To brak zatwierdzonej definicji, nie awaria R2. Przygotowano odizolowaną funkcję
+eksperymentalną 0–100 uwzględniającą historyczny Brier, p, kompletność, zgodność,
+stabilność i wsparcie N. Formuła, definicje komponentów i arbitralność wag są
+opisane w [instrukcji](MULTIMODEL_QUALITY_AUDIT.md). Brak cechy, N<20 lub przeciek
+czasowy daje null. Ocena nie jest p×100, nie obliczono jej pozornie na danych
+z przyszłości, TOP nadal zablokowany.
+
+**Testy i dostarczenie.** Lokalnie 24 testy jakości, 2 integracyjne na powyższych
+rzeczywistych danych, 16 regresji panelu, 4 gotowości kalibracji, 11 reguł rynku.
+Actionlint istniejącego rozszerzonego CI eksportu PASS. Testy obejmują duplikaty,
+konflikty wyników/tożsamości, chronologię, NaN, błędne powiązanie kursów, różne linie,
+brak cen, zachowanie danych wejściowych, zależność linii, wspólną próbę i embargo
+holdoutu. Dane rzeczywiste pozostają poza repo; CI bez lokalnego materiału jawnie
+pomija dwa testy integracyjne. Artefakty lokalne: `QUALITY_AUDIT.json`,
+`AUDIT_DASHBOARD.json`, `HOLDOUT_PLAN.json`, wykres `QUALITY_CALIBRATION.png`.
+Wykres wygenerowano i obejrzano. JSON jest gotowy do prezentacji graficznej i
+opisowej; nie został podłączony do produkcyjnej PWA ani zapisany w R2.
+MM-06 ukończone w zakresie audytu/danych do prezentacji; integracja ekranu PWA
+pozostaje otwarta. MM-07 i walidacja Quality Score wymagają przyszłego holdoutu.
+**PR i zweryfikowane CI.** [PR #103](https://github.com/karolbarankiewicz1984-ui/kb-score-model/pull/103)
+jest otwarty, niescalony, GitHub potwierdził brak konfliktu. Commity kodu
+`9a2de63` i `129675924cf67144ac190816e619d4cab934ae9e`. Na dokładnym drugim SHA
+[47312313191](https://github.com/karolbarankiewicz1984-ui/kb-score-model/actions/runs/47312313191),
+job `144970482025`, SUCCESS: 16 regresji panelu i 24 testy jakości, dwa wymagające
+lokalnych danych jawnie pominięte. [47312313136](https://github.com/karolbarankiewicz1984-ui/kb-score-model/actions/runs/47312313136),
+job `144970483104`, SUCCESS: 51 testów selektora/publikacji/handoff/integracji
+i istniejące testy zegara offline (bez wdrożenia). Pełne logi odczytano.
+Lokalny końcowy zestaw jakości wykonał **26/26 bez pominięć**, w tym parytet
+produkcyjnego audytu i kontrolę niepowielania jednego wyniku przez różne natywne ID.
+Właściciel potwierdził wyzerowanie wykorzystania limitów; nie zwiększano budżetu
+ani nie uruchamiano dostawców. SHA-256 końcowego `QUALITY_AUDIT.json`:
+`487d2f4cc28408039669a160ce393fb44c147ab9956d84591f3d412d01a9cb8d`;
+`HOLDOUT_PLAN.json`: `7a1fd5d47d57ec68af30b0b3c763930e4bc592cf1ae9a4238c0e2f75006f823e`.
+Manifest utrwalono przed początkiem przyszłego okna; nie oznacza to wykonania
+eksperymentu ani rozpoczęcia automatycznej oceny. Dalsza praca wymagająca decyzji
+produkcyjnej: źródłowa korekta benchmarku DC. Dalsza praca zależna od danych:
+niezależny holdout, historyczne wersje polityki selekcji i walidacja Quality Score.
+
 **Ustalenie użytkownika:** 20.11.2026, Europe/Warsaw. Celem jest bezpieczne poszerzenie analiz fauli, kartek i handicapów bez zatrzymywania A/B/C i SHADOW. **Nie zmieniamy prawdopodobieństw, progów modeli ani wag**, dopóki kalibracja nie zostanie potwierdzona na prospektywnych wynikach.
 
 ## 09.12.2026 — synchronizacja wydania MM-06 i kontrola produkcji
@@ -1035,6 +1328,109 @@ Pełne archiwum logów [preflightu 46530891547, próba 1](https://github.com/kar
 - **Cloudflare i stan wdrożenia.** Workers Free ma limit pięciu Cron Triggerów na konto i 10 ms CPU na wywołanie cron. Watchdog wymaga dwóch wolnych slotów. Cloudflare API zwróciło `403` przy odczycie konta bez uwierzytelnienia. Wygasło pięciominutowe żądanie autoryzacji Wrangler. Plan i zużycie Cron Triggerów na koncie MultiModel czekają na potwierdzenie. Liczba wdrożeń Watchdoga i zweryfikowanych logów produkcyjnych `observe` wynosi 0. [Limity Cloudflare Workers](https://developers.cloudflare.com/workers/platform/limits/)
 - **Odbiór.** Po autoryzacji właściciela należy potwierdzić pojemność konta, wdrożyć wyłącznie `multimodel-abc-watchdog` w `observe` i odczytać logi normalnego wywołania o 08:43 Europe/Warsaw wraz z czasem CPU. Tryb `dispatch` oczekuje na odbiór `observe` i potwierdzenie bramek z instrukcji. Liczba dodatkowych płatnych wywołań dostawców, dispatchów, zmian istniejącej aplikacji Cloudflare, konfiguracji R2, zapisów do R2 i zmian budżetu wyniosła 0. [Instrukcja Watchdoga](../ops/abc-watchdog/README.md)
 
+## 05.12.2026 — odbiór #103/#104, naprawa czasu audytu i przygotowanie dostarczania MM-06
+
+- Odczytano rejestr main oraz #103. Main `5c0a823d0faee3ce9de0d985beb04acab69abbce`
+  różni się od podstawy #103 `c34a0f0` wyłącznie sześcioma plikami danych PitchAPI;
+  brak nowych zmian kodu/workflow/rejestru. PR #103 `9bc8cb469b722ee43378e5551e347a8cf5338652`
+  ma mergeable=true/clean oraz 3/3 SUCCESS: `47370939432`, `47370939488`, `47370939456`.
+  PR #104 `92c007ca965fcbde5a0242892c4917c18c7c19ed` ma mergeable=true/clean i CI
+  `47369879421` SUCCESS. Ponowny przegląd normalizacji nie zmienia wcześniejszego
+  odbioru 601 zestawów. Ceny/frozen pozostają nienaruszone; nie aktywowano #104.
+- Pobrano pełny log anulowanego runu `47467377980`, job `145507420821`, oraz
+  artefakt `15911609442` (6892 B, CRC/SHA sprawdzone). Run rozpoczął się 05.12
+  o 02:24:52 UTC; replay ABC 02:28:22–03:25:07 UTC został przerwany na granicy
+  60-minutowego limitu joba. SHADOW/kalibracja nie wykonały się. Artefakt zawiera
+  tylko manifest źródeł, manifest bridge i coverage; brak wyników wejściowych i
+  pełnego replayu. Nie da się odtworzyć dokładnych etykiet tego runu z tego ZIP-a.
+- Przyczyna w kodzie: przypięty adapter `db83245` przekazuje zwykłe listy do ABC,
+  a jego `settlement.py` nie zawiera indeksu PR #99. Checkout SHADOW `aff5610`
+  w podkatalogu nie zmienia rootowej ścieżki importu. Osobny [PR #105](https://github.com/karolbarankiewicz1984-ui/kb-score-model/pull/105),
+  `72d9f32397e2fb5dd90929f57c106ad09fedb0df`, kopiuje dokładny zatwierdzony cache
+  `aff5610` i współdzieli go między archiwami. Nie zawiera matematyki #104.
+  Lokalnie 29 testów adaptera i 12 cache/index PASS; CI `47497477802` SUCCESS.
+  Pełny pomiar referencyjny na identycznych 25 archiwach i wynikach z 04.12 trwa;
+  kandydat ABC 35,774 s + SHADOW 27,073 s. Do zakończenia porównania pełnych
+  raportów i śladu lookupów nie uznawać pinu audytu za odebrany.
+- Poprawiono kolejność #103: receipt przed instalacją zależności i replayem.
+  Dodano zapis rzeczywistego czasu odbioru cech jakości, odrzucanie niepoprawnego p
+  i panel postępu oparty również na dacie utworzenia artefaktu GitHub. Nie
+  odtworzono żadnego historycznego dowodu przedmeczowego. Zarejestrowany początek
+  holdoutu pozostaje 05.12 00:00 Europe/Warsaw; niezależnie zwalidowane mecze 0.
+- Przygotowano opcjonalną automatyczną generację MM-06 w istniejącym prywatnym
+  publikatorze i dostarczenie przez `AUDIT.mm06` w obecnym dziewięciosekcyjnym ZIP.
+  Brak nowego workflow, endpointu, klucza R2 lub sekretu. Raport wykorzystuje
+  wyłącznie zamknięty baseline `bc77240`, więc nie ujawnia wyników przyszłego
+  holdoutu w tabelach. Cena, frozen, osiem pozostałych payloadów, bramki świeżości,
+  blokada tego samego cutoff oraz ETag nie zmieniają się. Błąd wzbogacania zachowuje
+  pakiet podstawowy, a klient zachowuje wcześniejszy lokalny raport.
+- Rzeczywisty test lokalny: bazowy ZIP 1 991 436 B; rozszerzony 3 520 992 B.
+  Importer przyjął obie wersje, 6130 bieżących pozycji identycznych, 20 801 wierszy
+  MM-06. Niezależna kontrola: 14 159 rozliczeń, 795 meczów, 782 tabele i cztery
+  główne CI PASS. Cała automatyczna ścieżka przy zastąpieniu wyłącznie transportu
+  GitHub już zweryfikowanymi plikami lokalnymi: 194,349 s, 3 527 789 B, identyczne
+  liczby rozliczeń; to NIE jest prywatny run produkcyjny ani zapis R2.
+- Dotychczasowe testy tej iteracji: 51 testów cyklu, 16 panelu i finalnie 51 jakości
+  (w tym rzeczywiste dane oraz 11 testów nowego dostarczania/proweniencji)
+  PASS. PWA: sześć plików testowych PASS, rzeczywisty raport w testach i React SSR
+  z dwoma wykresami PASS, TypeScript/Vite PASS. `actionlint` zmienionych workflow PASS.
+  Nowe testy wykazały dodatkowo błąd weryfikatora dla pustej próby — naprawiony bez
+  zmiany metryk; pusta/mała próba nie dostaje przedziału, Python -O jest odrzucany.
+- REST ponownie potwierdził istniejące `mm-publication-dispatch` i dokładnie jedną
+  regułę gałęzi `main`. Odczyt metadanych sekretów oraz MM_* variables nadal 403;
+  nie tworzono środowiska ani tokenów. Prywatne main `9751585` nadal używa pinu
+  `a3fabc2`. Ostatnie udane źródła widoczne w odczytanej historii są z 04.12
+  (`47283976595`, `47285926633`, split `47285926674`). Drugie ABC `47370173316`
+  z 04.12 zatrzymało się na rezerwacji dziennej przed dostawcą; nie ponawiano go.
+  Brak dowodu aktualnego kompletu z 05.12 — test historyczny nie uprawnia do
+  publikacji jako danych dzisiejszych.
+- Procedura osobnej aktualizacji pinu matematycznego i ograniczenia retencji
+  receipt opisane w `MULTIMODEL_QUALITY_AUDIT.md`. Produkcyjny pin kolektora to
+  `f9aa943`, pin audytu `db83245`; są rozróżnione. Instalacja PWA, prywatny dry-run,
+  rzeczywisty zapis R2 i daty aplikacji pozostają etapami odbioru. Zero dodatkowych
+  zapytań dostawców, zmian budżetu, TOP, wag, progów i wdrożeń Watchdoga.
+
+### Domknięcie pomiaru i CI — 06.12.2026 (bez wdrożenia)
+
+- Pełny referencyjny replay zakończył się: ABC 3418,117 s, SHADOW 441,470 s,
+  razem **3859,587 s (64 min 20 s)**; kandydat **62,847 s**, przyspieszenie
+  **61,41×**. Identyczne wszystkie 7388 lookupów (wyniki i wyjątki) oraz całe
+  raporty ABC i SHADOW. SHA-256 ABC `fcc92d6068d712c54fef587505e41a0aec3136ca562bfd42868170877b1f63ef`,
+  SHADOW `7d8a2142c15f89f6f705843ab7fa203c785a5d6e327cbc49f5a3c66c54c39c1c`,
+  ślad `708f413be6d93f9bcc86c2d912fc7b65df7faae8c3a483f6b2d77d979e741bfc`.
+  3381 rozliczonych kursów ABC / 173 spotkania. Dodatkowo zbudowano oba PDF-y
+  i bramki kalibracji: tekst PDF i JSON bramki identyczne; kalibracja false.
+  Koszt tych końcowych kroków 0,505 s / 0,225 s. Pomiar nie obejmuje transportu
+  GitHub ani zbierania danych dostawców. Pełne metadane zapisano w
+  `MULTIMODEL_AUDIT_BENCHMARK_2026-12-05.json`. Dokładny input anulowanego runu
+  05.12 nadal niedostępny; użyto identycznych zachowanych danych 04.12 dla obu wersji.
+- Publiczny kod `c98514ca79cabbce8506d4f686215bbe7542373c` ma 3/3 CI SUCCESS:
+  `47498684898` (panel/jakość), `47498684895` (cykl), `47498684946` (PWA).
+  Finalnie lokalnie 51 testów jakości wraz z rzeczywistymi danymi PASS.
+  Sprawdzenie każdej etykiety źródłowej rozszerzonego ZIP-a także PASS.
+- Utworzono [prywatny PR #3](https://github.com/karolbarankiewicz1984-ui/multimodel-private-sync/pull/3),
+  commit `ae5c3b2f48d6d8ede590b1c01f787b710146b5a1`, pin publiczny `c98514c`.
+  CI `47624936140` SUCCESS; sześć testów prywatnych i actionlint lokalnie PASS.
+  Dedicated preflight wymaga MM-06 i pozostaje bez zapisu R2. W normalnej
+  publikacji enrichment jest opcjonalny; wykonany test dokładnego skryptu shell
+  potwierdza zachowanie bazowego ZIP przy błędzie. Nie scalono ani nie aktywowano PR.
+- Main na końcowym odczycie `e7eae58bc5f6285aa9d818ac1bafe62bebf1f834`; od
+  poprzedniego odczytu zmieniło się tylko 11 plików danych/raportów PitchAPI.
+  `git merge-tree` #103 z bieżącym main bez konfliktu (drzewo `ed90df70d9e2c797424ce92760f469b1d203ebcc`
+  przed dopisaniem niniejszego wyniku dokumentacyjnego). Brak nowego kodu produkcyjnego.
+- Normalny cykl 05.12 zakończył się późno: ABC `47541477177` SUCCESS, start
+  16:20:49 UTC; OddsPapi `47542918067` i split audyt `47542918032` SUCCESS.
+  Nie uruchomiono go w ramach tych prac. Kolektor #103 nie był wtedy na main,
+  więc nie ma prawa dopisywać wstecz przedmeczowych receiptów tego cyklu.
+  Nocny audyt `47594228116` z 06.12 ponownie cancelled, a readiness `47599413662`
+  skipped. Brak potwierdzonego aktualnego kompletu z 06.12 w odczytanej historii.
+- Stan odbioru: #103 i #105 mają przetestowany kod; #104 nadal oddzielnie wymaga
+  zatwierdzenia matematyki. Piny i szablon prywatnego wydania są przygotowane,
+  ale aktualny strict preflight, bramki/budżet, wdrożenie istniejącej PWA i zapis
+  R2 pozostają niepotwierdzone. Nie usuwano zabezpieczeń ani tagów rezerwacji.
+  Odbiór trzech kolejnych dni i niezależny holdout nie są zaliczone. Dodatkowe
+  płatne zapytania/ponowienia, zapisy R2, zmiany budżetu i wdrożenia Watchdoga: 0.
+
 ## 06.12.2026 — kontrolowane scalenie #105 (bez aktywacji pinu)
 
 - Na polecenie właściciela rozpoczęto kontrolowane wdrożenie. PR #105, head `72d9f32397e2fb5dd90929f57c106ad09fedb0df`, base `db83245f2504c1d3b11159bb049d3199a0e9d820`, CI `47497477802` SUCCESS, brak konfliktów. Zweryfikowano zakres sześciu zmienionych ścieżek (indeks/cache, replay i testy offline) oraz wyzwalacze workflow na gałęzi docelowej. Pełny benchmark udokumentowany przez Codex: 25 istniejących archiwów, 7388 lookupów, identyczne hashe pełnych raportów ABC i SHADOW oraz transkryptu; 3859,587 s → 62,847 s (61,41×), bez korekty matematycznej #104. Nie odtwarzano benchmarku w tej iteracji.
@@ -1042,6 +1438,17 @@ Pełne archiwum logów [preflightu 46530891547, próba 1](https://github.com/kar
 - PR #103 `c98514ca79cabbce8506d4f686215bbe7542373c` pozostaje open, CI 47498684946/47498684898/47498684895 SUCCESS. Prywatny PR #3 `ae5c3b2f48d6d8ede590b1c01f787b710146b5a1` open, CI 47624936140 SUCCESS, pin publiczny c98514c. PR #104 `92c007c` open, CI 47369879421 SUCCESS; osobne zatwierdzenie korekty matematycznej nadal wymagane. W main od podstawy #103 zmieniły się tylko dane/raporty PitchAPI przed tym wpisem. Scalenie #103 uruchomi istniejący audyt historyczny przez push zmienionego workflow, nie kolektor ABC/OddsPapi. Przed aktywacją wydania obowiązuje aktualny komplet źródeł, potwierdzenie bramek i budżetu oraz strict prywatny preflight zgodnie z dokumentacją. Nie aktywowano kolektora holdoutu.
 - Produkcja: 05.12 automatyczny ABC 47541477177, OddsPapi 47542918067, split audit 47542918032 SUCCESS. Prywatny harmonogram 47556789402, job 145788778342, log potwierdził pakiet tych źródeł z audytem kursowym 47197027858 i faktyczne `published` 05.12 19:58:26 Warsaw. Bez potwierdzenia aktualizacji PWA ani trybu event-primary nie zaliczać do odbioru 3 kolejnych dni w trybie docelowym. 06.12 publikator 47592249788, job 145901064956: `no_current_warsaw_day_odds`, zapis skipped. Nocny audyt 47594228116 ponownie cancelled, na starym pinie; brak aktualnego kompletu z 06.12 w chwili kontroli. Rezerwacje ABC i OddsPapi na 06.12 nie były obecne w odczycie. Brak aktywnego płatnego przebiegu w sprawdzonej historii. Odczyt ustawień administracyjnych i dispatch pozostają niedostępne przez konektor, zgodnie z wcześniej udokumentowanym ograniczeniem.
 - Dalszy krok: potwierdzić bieżące ustawienia MM_* i dostępność budżetu Actions; po sprawdzeniu kolejki oraz warunków wydania przejść do #103, następnie strict prywatnego preflight dla #3 i wdrożenia PWA. Nie scalać #104, nie zmieniać TOP, progów, wag, frozen, bramek i R2 na podstawie samego benchmarku. Zero dodatkowych płatnych zapytań do dostawców, brak zwiększenia budżetu i wdrożenia Watchdoga. Wpis wyłącznie dokumentacyjny; sprawdzono wyzwalacze na main, brak dopasowania ścieżki rejestru do push dostawców.
+
+### Kontrola warunków wydania #103 i prywatnego #3 — 06.12.2026, 09:01–09:05 CET
+
+- Potwierdzono `#105 → 0063c802dc78d44fef00e4ebdfab416c70705e34` na `codex/oddspapi-odds-layer` i sukces trzech uruchomień `47625189105`, `47625189338`, `47625189164`. Kod i testy tego scalenia są identyczne z pinem audytu `72d9f32` proponowanym w #103. Publiczny `main` to `4a8bbc9`, prywatny PR #3 to `ae5c3b2`, CI `47624936140` SUCCESS. #3 nadal wskazuje `c98514c`.
+- Na gałęzi #103 włączono bieżący `main` i rozwiązano konflikt tylko w rejestrze, zachowując wpis o #105, pełny benchmark i pozostałe wpisy. Kod, testy i konfiguracja wydania są bajtowo identyczne z przetestowanym `c98514c`. Dane i raporty pozostały zgodne z `main`. Lokalnie ponownie zaliczono 51 testów jakości na zachowanych rzeczywistych danych, 51 testów cyklu, sześć zestawów PWA, build, render obu wykresów na rzeczywistym raporcie i actionlint. Aktualizacja gałęzi #103 nie scala wydania.
+- W obu repozytoriach brak przebiegów queued, waiting i requested. Brak płatnych zadań in_progress. Widoczny był tylko offline CI `47625194567` na gałęzi adaptera. Brak tagów rezerwacji ABC i OddsPapi dla 06.12 w odczycie `git ls-remote`. Ochrona środowiska `mm-publication-dispatch` nadal zawiera dokładnie jedną regułę, `main`.
+- Najnowszy zakończony komplet to ABC `47541477177`, OddsPapi `47542918067` i split audit `47542918032`, wszystkie próba 1 z 05.12. Pobrany artefakt kursowy `15941862886` ma poprawne CRC i SHA-256 zgodny z metadanymi GitHub. `SOURCE_CYCLE.json` wskazuje dokładny run i próbę ABC. Cutoff kolejki to 05.12 17:25:06 CET. Produkcyjny selektor użyty lokalnie odrzucił ten ZIP dla 06.12 z `no_current_warsaw_day_odds`. CLI nie pobrało ZIP-a przez przekierowanie, pobranie zadziałało przez konektor GitHub. Prywatny run `47592249788` zwrócił ten sam powód i pominął zapis R2. Najnowszy udany rolling audit `47197027858` pochodzi z 03.12 i przekracza 48 godzin. Dwa kolejne runy `47467377980` i `47594228116` anulowano.
+- REST zwrócił `403 Resource not accessible by integration` przy odczycie zmiennych Actions w obu repozytoriach i rozliczeniach konta. Próba odczytu budżetu zakończyła się HTTP 404. Panel GitHub dostępny z tego środowiska pokazał 404 z opcją zalogowania. Wartości bramek i bieżące zużycie budżetu pozostają niepotwierdzone. Sukces split joba z 05.12 potwierdza historyczny przebieg, nie aktualne ustawienia.
+- Brak świeżych źródeł i bezpośrednio potwierdzonych bramek/budżetu zatrzymał scalenie #103 i prywatnego #3. Strict preflight, uruchomienie kolektora holdoutu, aktualizacja PWA i zapis R2 oczekują na warunki odbioru. Ostatni potwierdzony zapis to `47556789402` z 05.12. Zero dodatkowych płatnych zapytań lub dispatchów, zmian budżetu, Watchdoga i zmian matematyki, wag, progów lub TOP.
+
+- Po aktualizacji gałęzi GitHub potwierdził #103 bez konfliktów (`mergeable=true`, `clean`) na commicie `23aaa521c25d84063e87e5beb00f08ee268fb904`. Wszystkie trzy zadania tego commitu zakończyły się SUCCESS: `47626068474` (cykl), `47626068511` (jakość i panel), `47626068523` (PWA). Prywatny PR #3 pozostaje bez konfliktów i z zielonym `47624936140`. Sprawdzono zgodność szablonu publicznego z rzeczywistym plikiem prywatnego wydawcy oraz ponownie wykonano sześć testów prywatnych. Dodatkowy odczyt historii `main` nadal nie wykazał źródeł ABC lub OddsPapi z 06.12. Ten wpis zmienia wyłącznie dokumentację.
 
 ## 06.12.2026 — potwierdzenie bramek i niezależna aktywacja pinu audytu
 
@@ -1056,9 +1463,17 @@ Pełne archiwum logów [preflightu 46530891547, próba 1](https://github.com/kar
 - Następczy niezależny PDF 47627993642 SUCCESS, artefakt 15977419940. Readiness 47627993610 skipped przy wyłączonej publikacji zdarzeniowej. Nie jest to dowód zapisu R2 ani dzisiejszych kursów. Dzisiaj brak rezerwacji ABC i OddsPapi w odczycie i brak ukończonego kompletu 06.12. Odbiór automatycznego trybu zdarzeniowego pozostaje 0/3.
 - PR #103 head 4845956 po aktualizacji main ma mergeable=false/dirty; przed kolejnym scaleniem uzgodnić rejestr i już aktywowaną jednoliniową zmianę pinu, bez dublowania implementacji. Prywatny PR #3 pozostaje open/clean, CI 47624936140 SUCCESS. Nie scalono #103/#3/#104, nie zmieniono matematyki, bramek, budżetu i R2, nie uruchomiono dodatkowych płatnych zapytań API. Kolejny krok: aktualny normalny cykl ABC/OddsPapi, synchronizacja #103 i ponowne CI, następnie strict prywatny preflight i odbiór wydania.
 
+## 06.12.2026 — synchronizacja PR #103 z main po odbiorze #105
+
+- Synchronizacja na polecenie właściciela: head `48459563723067e965288eb0a215e3256a30f603`, main `216842d68846f4192c9cb47076eb741b56ca54e3`, wspólny przodek `4a8bbc91c2ed17ee9efdda4acb786735007b97d9`. Zmiany main od wspólnego przodka obejmują wyłącznie jednoliniowy pin audytu i dwa nowe wpisy rejestru. Kandydat #103 już zawiera identyczny pin 72d9f32 i dodatkową retencję dowodów; zachowano jego kod i workflow bez zmian. Do rejestru kandydata dołączono obie nowe sekcje main bez usuwania wcześniejszych wpisów. Merge commit z dwoma rodzicami, aktualizacja wyłącznie feat/mm-quality-audit, bez force push. Wymagane ponowne CI dokładnego commitu i kontrola zgodności z prywatnym pinem. Brak scalenia do main, zmian ustawień, matematyki, budżetu, R2 i płatnych zapytań API.
+
 ## 11.12.2026 — ABC Watchdog: odbiór częściowy i poprawka redirect
 
 - Zrzuty właściciela z Cloudflare potwierdzają utworzenie Workera, dwa Cron Triggers (43 6 * * *, 43 7 * * *), włączone logi i zmienną produkcyjną ABC_WATCHDOG_MODE=observe. Widoczne fragmenty kodu zgodne z repozytorium przed poprawką; brak niezależnego odczytu pełnej wersji produkcyjnej.
 - Logi 11.12: 07:43:42.078 CET — outside_warsaw_window (PASS); 08:43:49.321 CET — Invalid redirect value. Use "follow" or "manual" (FAIL). Flaga fetch_redirect_error niedostępna w panelu wg właściciela. Niepotwierdzony czas CPU i brak udanego odczytu GitHub w tym wywołaniu.
 - Właściciel potwierdził ręczne wklejenie kompletnego kodu z redirect:"manual" w obu żądaniach i Deploy; brak niezależnego potwierdzenia identyfikatora wersji po wdrożeniu. Repozytorium synchronizuje tę minimalną zmianę GET/POST i dodaje asercję redirect oraz cztery scenariusze odpowiedzi 3xx. Przebieg 28 scenariuszy z atrapami odpowiedzi PASS w izolowanym JS (adaptacja importów/eksportów na potrzeby wykonania, nie uruchomienie node --test). Statusy 3xx nie są akceptowane i nie powodują ponowienia POST. Nie wysyłano żądań do dostawców ani dispatch, nie zmieniano harmonogramów, budżetu, R2 ani matematyki modeli.
 - Kolejny odbiór: 12.12 o 07:43 i 08:43 CET, sprawdzić wynik ABC_WATCHDOG, błędy, CPU, wersję produkcyjną i brak POST. Tryb observe pozostaje aktywny; dispatch niezatwierdzony do spełnienia warunków z instrukcji Watchdoga. Nie zaliczać testu z 11.12 do odbioru pełnego.
+
+## 11.12.2026 — synchronizacja kandydata MM-06 po poprawce Watchdoga
+
+- Synchronizacja wyłącznie gałęzi feat/mm-quality-audit: main 67dd116a265efe59fb2ed6a5675d03adec729a03, poprzedni head 95574a4aa9db096c64eec11111dc0060dfa809c4, wspólny przodek 216842d68846f4192c9cb47076eb741b56ca54e3. Jedyny wspólny zmieniony plik to rejestr; zachowano wszystkie dopisane linie obu stron. Pozostałe pliki kandydata kopiowane przez SHA blob na drzewo aktualnego main, zachowując dane PitchAPI i poprawki Watchdoga. Wymagane CI nowego head i repin prywatnego #3; bez scalenia do main, bez zmian matematyki, budżetu, R2 lub uruchamiania płatnych kolekcji.
