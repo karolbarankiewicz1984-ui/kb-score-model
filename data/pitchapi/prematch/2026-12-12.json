@@ -1,7 +1,7 @@
 {
   "schema": "pitchapi-prematch-context-v1",
   "target_date": "2026-12-12",
-  "snapshot_utc": "2026-12-10T19:40:25.912372+00:00",
+  "snapshot_utc": "2026-12-11T08:31:38.677624+00:00",
   "source": "PitchAPI",
   "available_upcoming": 160,
   "fixtures_collected": 80,
@@ -4943,6 +4943,100 @@
       "both_sides_sufficient": true
     },
     {
+      "pitch_match_id": "m_4CIjOA",
+      "league": "HNL",
+      "league_id": "l_2tFk9k",
+      "home": "Slaven Koprivnica",
+      "away": "Rudeš",
+      "kickoff_utc": "2026-12-12T11:30:00Z",
+      "home_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.614,
+        "mean_xg_against": 0.984,
+        "source_match_ids": [
+          "m_3y8ITH",
+          "m_1XsRjh",
+          "m_12HeV6",
+          "m_2oJAZI",
+          "m_1VzBkp"
+        ],
+        "samples": [
+          {
+            "match_id": "m_3y8ITH",
+            "kickoff_utc": "2026-11-28T14:00:00Z",
+            "xg_for": 1.89,
+            "xg_against": 0.68
+          },
+          {
+            "match_id": "m_1XsRjh",
+            "kickoff_utc": "2026-11-23T17:00:00Z",
+            "xg_for": 1.08,
+            "xg_against": 0.58
+          },
+          {
+            "match_id": "m_12HeV6",
+            "kickoff_utc": "2026-11-07T14:00:00Z",
+            "xg_for": 3.82,
+            "xg_against": 1.14
+          },
+          {
+            "match_id": "m_2oJAZI",
+            "kickoff_utc": "2026-10-30T17:00:00Z",
+            "xg_for": 0.66,
+            "xg_against": 1.02
+          },
+          {
+            "match_id": "m_1VzBkp",
+            "kickoff_utc": "2026-10-24T16:00:00Z",
+            "xg_for": 0.62,
+            "xg_against": 1.5
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 4,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.245,
+        "mean_xg_against": 1.66,
+        "source_match_ids": [
+          "m_21JNet",
+          "m_0nDQDz",
+          "m_3INFb8",
+          "m_0yxElP"
+        ],
+        "samples": [
+          {
+            "match_id": "m_21JNet",
+            "kickoff_utc": "2026-11-29T17:00:00Z",
+            "xg_for": 0.95,
+            "xg_against": 2.77
+          },
+          {
+            "match_id": "m_0nDQDz",
+            "kickoff_utc": "2026-11-06T17:00:00Z",
+            "xg_for": 1.12,
+            "xg_against": 0.77
+          },
+          {
+            "match_id": "m_3INFb8",
+            "kickoff_utc": "2026-10-31T17:00:00Z",
+            "xg_for": 1.07,
+            "xg_against": 2.57
+          },
+          {
+            "match_id": "m_0yxElP",
+            "kickoff_utc": "2026-10-25T17:00:00Z",
+            "xg_for": 1.84,
+            "xg_against": 0.53
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
       "pitch_match_id": "m_101ffa",
       "league": "2. Bundesliga",
       "league_id": "l_3hvsne",
@@ -7151,100 +7245,6 @@
             "kickoff_utc": "2026-10-23T18:00:00Z",
             "xg_for": 0.75,
             "xg_against": 1.34
-          }
-        ]
-      },
-      "both_sides_sufficient": true
-    },
-    {
-      "pitch_match_id": "m_0SbIMm",
-      "league": "1. Liga",
-      "league_id": "l_0F4I4F",
-      "home": "Mladá Boleslav",
-      "away": "Pardubice",
-      "kickoff_utc": "2026-12-12T14:00:00Z",
-      "home_recent": {
-        "complete_samples": 5,
-        "requested_samples": 5,
-        "data_quality": "sufficient",
-        "mean_xg_for": 1.162,
-        "mean_xg_against": 1.088,
-        "source_match_ids": [
-          "m_2qGYeG",
-          "m_2aKFhZ",
-          "m_47XbmZ",
-          "m_3RBPxQ",
-          "m_2BWsYt"
-        ],
-        "samples": [
-          {
-            "match_id": "m_2qGYeG",
-            "kickoff_utc": "2026-12-05T17:00:00Z",
-            "xg_for": 1.05,
-            "xg_against": 1.09
-          },
-          {
-            "match_id": "m_2aKFhZ",
-            "kickoff_utc": "2026-11-28T14:00:00Z",
-            "xg_for": 0.97,
-            "xg_against": 1.22
-          },
-          {
-            "match_id": "m_47XbmZ",
-            "kickoff_utc": "2026-11-21T14:00:00Z",
-            "xg_for": 0.94,
-            "xg_against": 1.04
-          },
-          {
-            "match_id": "m_3RBPxQ",
-            "kickoff_utc": "2026-11-08T14:00:00Z",
-            "xg_for": 0.49,
-            "xg_against": 0.78
-          },
-          {
-            "match_id": "m_2BWsYt",
-            "kickoff_utc": "2026-11-01T12:00:00Z",
-            "xg_for": 2.36,
-            "xg_against": 1.31
-          }
-        ]
-      },
-      "away_recent": {
-        "complete_samples": 4,
-        "requested_samples": 5,
-        "data_quality": "sufficient",
-        "mean_xg_for": 1.518,
-        "mean_xg_against": 1.305,
-        "source_match_ids": [
-          "m_2F1EGq",
-          "m_1nf0x9",
-          "m_0d7JW9",
-          "m_2ylMcj"
-        ],
-        "samples": [
-          {
-            "match_id": "m_2F1EGq",
-            "kickoff_utc": "2026-12-04T16:00:00Z",
-            "xg_for": 1.21,
-            "xg_against": 0.94
-          },
-          {
-            "match_id": "m_1nf0x9",
-            "kickoff_utc": "2026-11-29T14:00:00Z",
-            "xg_for": 1.03,
-            "xg_against": 2.38
-          },
-          {
-            "match_id": "m_0d7JW9",
-            "kickoff_utc": "2026-11-22T12:00:00Z",
-            "xg_for": 1.56,
-            "xg_against": 0.57
-          },
-          {
-            "match_id": "m_2ylMcj",
-            "kickoff_utc": "2026-10-31T14:00:00Z",
-            "xg_for": 2.27,
-            "xg_against": 1.33
           }
         ]
       },
