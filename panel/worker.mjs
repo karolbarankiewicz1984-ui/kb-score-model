@@ -20,6 +20,10 @@ export function handler(resolve=remote){return async function(request,env){
  if(request.method!=='GET'&&request.method!=='HEAD')return reply('Method not allowed',405);
  if(!(await access(request,env,resolve)))return reply('Authentication required',401);
  if(url.pathname==='/api/panel/session')return reply('Sesja MultiModel aktywna. Wróć do aplikacji i naciśnij Pobierz dane.',200);
+ if(url.pathname==='/api/panel/recovery'||url.pathname==='/api/panel/recovery.js'){
+  const html=url.pathname==='/api/panel/recovery';
+  return new Response(request.method==='HEAD'?null:html?"<!doctype html><html lang=\"pl\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Napraw MultiModel</title><h1>Napraw uruchamianie MultiModel</h1><p>Usunie wyłącznie pamięć plików aplikacji i jej Service Worker. Prognozy i audyty w IndexedDB pozostaną bez zmian.</p><button id=\"recover\">Napraw pliki aplikacji</button><p id=\"status\" role=\"status\"></p><p><a href=\"/\">Otwórz MultiModel</a></p><script src=\"/api/panel/recovery.js\" defer></script></html>":"document.getElementById('recover').addEventListener('click',async()=>{const status=document.getElementById('status');try{const root=new URL('/',location.origin).href,script=new URL('/sw.js',root).href;const registrations=await navigator.serviceWorker.getRegistrations();for(const r of registrations){const workers=[r.active,r.waiting,r.installing].filter(Boolean);if(r.scope===root&&workers.length&&workers.every(w=>w.scriptURL===script))await r.unregister();}for(const k of await caches.keys())if(k.startsWith('multimodel-shell-'))await caches.delete(k);status.textContent='Gotowe. Zamknij pozostałe karty MultiModel i otwórz aplikację ponownie. Dane lokalne nie zostały usunięte.';}catch{status.textContent='Nie udało się odświeżyć plików. Spróbuj ponownie w zwykłym oknie online.';}});",{headers:{...headers,'Content-Type':html?'text/html; charset=utf-8':'application/javascript; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",'X-Frame-Options':'DENY'}});
+ }
  if(url.pathname==='/api/panel/latest'){
   if(request.headers.has('Range'))return reply('Partial downloads not supported',416);
   if(!env.PANEL_BUCKET)return reply('No private storage',503);
@@ -32,7 +36,7 @@ export function handler(resolve=remote){return async function(request,env){
  if(url.pathname.startsWith('/api/')||url.pathname==='/api')return reply('Not found',404);
  if(!env.ASSETS)return reply('No application build',503);
  const response=await env.ASSETS.fetch(request);
- const out=new Headers(response.headers);for(const [k,v] of Object.entries(headers))out.set(k,v);out.set('X-Frame-Options','DENY');
+ const out=new Headers(response.headers);for(const [k,v] of Object.entries(headers))out.set(k,v);out.set('X-Frame-Options','DENY');out.delete('X-MultiModel-Shell');if(response.status===200)out.set('X-MultiModel-Shell','v2');
  return new Response(response.body,{status:response.status,headers:out});
 };}
 export default {fetch:handler()};
