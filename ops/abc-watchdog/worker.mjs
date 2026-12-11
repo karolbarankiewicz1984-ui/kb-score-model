@@ -22,7 +22,7 @@ export async function checkABC({scheduled,mode="off",token="",clock=Date.now,req
   const day=local(scheduled).day;
   const headers={"User-Agent":"multimodel-abc-watchdog","Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
   if(mode==="dispatch") headers.Authorization=`Bearer ${token}`;
-  const get=async(path,accept)=>request(BASE+path,{method:"GET",headers:{...headers,...(accept?{Accept:accept}:{})},redirect:"error"});
+  const get=async(path,accept)=>request(BASE+path,{method:"GET",headers:{...headers,...(accept?{Accept:accept}:{})},redirect:"manual"});
   // Do not dispatch the pre-migration workflow. It lacks the daily reservation.
   const source=await get(WORKFLOW_FILE,"application/vnd.github.raw+json");
   if(source.status!==200) throw new Error(`workflow_read_failed:${source.status}`);
@@ -50,7 +50,7 @@ export async function checkABC({scheduled,mode="off",token="",clock=Date.now,req
   // GitHub's atomic paid claim is the final cross-trigger race protection.
   let response;
   try {
-    response=await request(BASE+DISPATCH,{method:"POST",headers:{...headers,"Content-Type":"application/json"},redirect:"error",body:JSON.stringify({ref:"main",inputs:{expected_warsaw_day:day}})});
+    response=await request(BASE+DISPATCH,{method:"POST",headers:{...headers,"Content-Type":"application/json"},redirect:"manual",body:JSON.stringify({ref:"main",inputs:{expected_warsaw_day:day}})});
   } catch {
     return {status:"dispatch_unconfirmed",day};
   }
