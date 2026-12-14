@@ -6,25 +6,27 @@ from github_models.settlement import CachedHistoricalPool, matching_outcomes
 
 class CachedHistoryTests(unittest.TestCase):
     def setUp(self):
-        self.fixture = {"fixture_id": "x", "league": "La Liga 2",
+        self.fixture = {"fixture_id": "x", "league": "La Liga 2", "country_code": "ESP",
                         "home": "Eibar", "away": "Cadiz",
                         "kickoff_utc": "2026-11-15T17:30:00Z"}
-        self.identity = {"league": "La Liga 2", "home": "Eibar", "away": "Cadiz"}
+        self.identity = {"league": "La Liga 2", "country_code": "ESP", "home": "Eibar", "away": "Cadiz"}
         self.cutoff = "2026-11-16T18:00:00Z"
 
     def test_replays_identical_evidence_with_only_one_resolution(self):
-        data = [{"sample": 1}]
+        observed = {**self.identity, "home_goals": 2, "away_goals": 1, "status": "FINISHED",
+                    "match_date": "2026-11-15", "completed_at_utc": "2026-11-15T19:30:00Z",
+                    "published_at_utc": "2026-11-15T19:30:00Z"}
+        data = [observed, {**observed, "published_at_utc": "2026-11-17T18:00:00Z"}]
         cache = CachedHistoricalPool(data)
-        evidence = [{"home_goals": 2, "away_goals": 1}]
-        with patch("github_models.settlement.matching_outcomes", return_value=evidence) as real:
+        evidence = matching_outcomes(self.fixture, data, as_of_utc=self.cutoff, resolved_identity=self.identity)
+        self.assertEqual(evidence, [observed])
+        with patch("github_models.settlement.matching_outcomes", wraps=matching_outcomes) as real:
             self.assertEqual(cache.lookup(self.fixture, as_of_utc=self.cutoff,
                                          resolved_identity=self.identity), evidence)
             self.assertEqual(cache.lookup(dict(self.fixture), as_of_utc=self.cutoff,
                                          resolved_identity=dict(self.identity)), evidence)
             self.assertEqual(real.call_count, 1)
-            args, kwargs = real.call_args
-            self.assertIs(args[1], data)
-            self.assertEqual(kwargs["as_of_utc"], self.cutoff)
+            self.assertEqual(real.call_args.kwargs["as_of_utc"], self.cutoff)
         self.assertEqual((cache.hits, cache.misses), (1, 1))
 
     def test_cutoff_identity_and_pool_are_isolated(self):

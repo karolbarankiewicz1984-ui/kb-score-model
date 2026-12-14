@@ -63,3 +63,22 @@ class ReplayTest(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+class SharedIndexedHistoryTest(unittest.TestCase):
+    def test_run_reuses_one_pool_across_all_archives_without_mutating_sources(self):
+        from github_models.settlement import CachedHistoricalPool
+        history=[{'sentinel':'history'}];events=[{'sentinel':'events'}]
+        with tempfile.TemporaryDirectory() as td:
+            for i in range(2):
+                d=Path(td)/str(i);d.mkdir()
+                (d/'market_overlay.json').write_text('{}')
+                (d/'pitch_queue.json').write_text('{}')
+            with patch('github_models.oddspapi_replay_audit.audit_one',return_value=([],{})) as audit:
+                run(td,history,events,'2026-12-04T07:01:42Z')
+            self.assertEqual(audit.call_count,2)
+            first,second=[c.args for c in audit.call_args_list]
+            for i in (2,3):
+                self.assertIsInstance(first[i],CachedHistoricalPool)
+                self.assertIs(first[i],second[i])
+            self.assertEqual(history,[{'sentinel':'history'}])
+            self.assertEqual(events,[{'sentinel':'events'}])
