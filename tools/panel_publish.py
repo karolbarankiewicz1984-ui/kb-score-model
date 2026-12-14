@@ -10,7 +10,8 @@ import re
 import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from github_models.panel_export import verify, MAX_BYTES, stamp
+from zipfile import ZipFile
+from github_models.panel_export import verify, MAX_BYTES, stamp, decode, encode, digest
 
 KEY = "multimodel/latest.zip"
 
@@ -23,6 +24,59 @@ def compare(current, previous):
             raise ValueError("same_cutoff_conflicting_payload")
         return False
     return True
+
+def same_observation_only(current_path, previous_path, current, previous):
+    """Recognize only a regenerated observation timestamp; NEVER authorize a write.
+
+    Both manifests must already have passed check(). Every source and every
+    non-AUDIT payload must be identical. A changed receipt, result, report,
+    provenance, or even a different cutoff is still a conflict.
+    """
+    fields = ("forecast_cutoff_utc", "audit_as_of_utc")
+    if any(stamp(current[f]) != stamp(previous[f]) for f in fields):
+        return False
+    def manifest_core(m):
+        return {k:v for k,v in m.items() if k not in ("files", "generated_at_utc")}
+    if encode(manifest_core(current)) != encode(manifest_core(previous)):
+        return False
+    if set(current["files"]) != set(previous["files"]):
+        return False
+    if any(current["files"][k] != previous["files"][k]
+           for k in current["files"] if k != "AUDIT.json"):
+        return False
+
+    def audit_core(path):
+        with ZipFile(path) as z:
+            audit = decode(z.read("AUDIT.json"))
+        d = audit.get("mm06")
+        if not isinstance(d, dict) or d.get("schema") != "multimodel-quality-delivery-v1":
+            return None
+        report, v, progress = d.get("report"), d.get("verification"), d.get("holdout_progress")
+        if not all(isinstance(x, dict) for x in (report, v, progress)):
+            return None
+        if v.get("status") != "PASS" or v.get("report_sha256") != digest(encode(report)):
+            return None
+        if progress.get("schema") != "multimodel-holdout-progress-v1":
+            return None
+        if any(progress.get(k) is not False for k in
+               ("independent_validation_ready", "calibration_authorized", "top_eligible")):
+            return None
+        if type(progress.get("independent_settled_fixtures")) is not int or progress["independent_settled_fixtures"] != 0:
+            return None
+        try:
+            as_of = stamp(progress["as_of_utc"])
+            if as_of < stamp(progress["registered_start_utc"]):
+                return None
+            if any(stamp(a["artifact_created_at"]) > as_of for a in progress["artifacts"]):
+                return None
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return None
+        del progress["as_of_utc"]
+        return encode(audit)
+
+    a, b = audit_core(current_path), audit_core(previous_path)
+    return a is not None and b is not None and a == b
+
 
 def check(path):
     if Path(path).stat().st_size > MAX_BYTES:
@@ -77,8 +131,16 @@ def publish(client, bucket, path, *, clock=lambda: datetime.now(timezone.utc)):
                     if total != old["ContentLength"]:
                         raise ValueError("truncated_previous_bundle")
                 previous = check(previous_path)
-            if not compare(manifest, previous):
-                return "unchanged"
+                try:
+                    newer = compare(manifest, previous)
+                except ValueError as exc:
+                    if (str(exc) != "same_cutoff_conflicting_payload" or
+                            not same_observation_only(path, previous_path, manifest, previous)):
+                        raise
+                    print("MM06_REPEAT_OBSERVATION_ONLY=unchanged")
+                    return "unchanged"
+                if not newer:
+                    return "unchanged"
             condition = {"IfMatch": old["ETag"]}
         finally:
             stream.close()
