@@ -80,6 +80,34 @@ def subscription_budget(account, *, requested=1, reserve=10):
             "bookmakers_in_plan": sorted((sub.get("bookmakers") or {}).keys())}
 
 
+def complete_market_probabilities(group):
+    """Proportional-margin reference, NOT calibrated probabilities.
+
+    Caller must verify catalog completeness. Double chances overlap: each
+    elementary 1/X/2 outcome occurs twice. Divide inverse odds by sum/2.
+    Reject incoherent prices instead of clipping or guessing a distribution.
+    """
+    if not group or any(type(r.get("odds")) not in (int, float)
+                        or not math.isfinite(r["odds"]) or r["odds"] <= 1 for r in group):
+        return None
+    target = 1
+    if any(str(r.get("market_type", "")).lower() == "doublechance" for r in group):
+        names = [{"2X": "X2"}.get(str(r.get("outcome_name", "")).upper(),
+                                  str(r.get("outcome_name", "")).upper()) for r in group]
+        if (len(group) != 3 or set(names) != {"1X", "X2", "12"}
+            or any(r.get("market_type") != "doublechance" or r.get("player_prop") is not False
+                   or str(r.get("player_id")) != "0" or r.get("handicap") != 0 for r in group)
+            or len({(r.get("bookmaker"), r.get("market_id"), r.get("period")) for r in group}) != 1):
+            return None
+        target = 2
+    # Preserve the existing exclusive-market arithmetic exactly.
+    denom = sum(1.0 / r["odds"] for r in group)
+    values = [target * (1.0 / r["odds"]) / denom for r in group]
+    if any(not 0 <= p <= 1 for p in values):
+        return None
+    return [round(p, 8) for p in values]
+
+
 def normalize_snapshot(payload, market_catalog, *, captured_at_utc, min_odd=1.20):
     """Preserve all active pre-match quotes and mark only complete-market no-vig."""
     captured = utc(captured_at_utc)
@@ -145,9 +173,10 @@ def normalize_snapshot(payload, market_catalog, *, captured_at_utc, min_odd=1.20
             continue
         if set(observed) != expected or len(set(observed)) != len(observed):
             continue
-        denom = sum(1.0 / row["odds"] for row in group)
-        for row in group:
-            row["no_vig_probability"] = round((1.0 / row["odds"]) / denom, 8)
+        probabilities = complete_market_probabilities(group)
+        if probabilities is not None:
+            for row, probability in zip(group, probabilities):
+                row["no_vig_probability"] = probability
     groups_by_market = defaultdict(list)
     for row in quotes:
         key = (row["market_id"], row["outcome_id"], row["player_id"])
@@ -176,7 +205,7 @@ def normalize_snapshot(payload, market_catalog, *, captured_at_utc, min_odd=1.20
         "kickoff_utc": kickoff.isoformat(), "captured_at_utc": captured.isoformat(),
         "min_practical_odd": min_odd, "market_catalog_complete": bool(market_catalog),
         "quotes": quotes, "market_summary": summary,
-        "no_vig_note": "Complete active outcome sets at ONE bookmaker only; never mix books.",
+        "no_vig_note": "Proportional-margin research reference at ONE bookmaker; exclusive sets sum to 1, complete double chances to 2; incoherent DC blocked. Not calibrated or an EV claim.",
         "matching_note": "No mapping to model predictions without verified fixture AND exact-market identity.",
     }
 
