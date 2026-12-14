@@ -14,6 +14,22 @@ function validWindow(scheduled,now){
   const s=local(scheduled), n=local(now);
   return s.minute===8*60+43 && s.day===n.day && now>=scheduled && now-scheduled<=20*60*1000;
 }
+// Log only allowlisted numeric rate-limit metadata; never bodies, tokens or headers wholesale.
+function readFailure(stage,response,day,authenticated){
+  const number=name=>{
+    const v=response.headers?.get?.(name);
+    return typeof v==="string"&&/^\d{1,12}$/.test(v)&&Number.isSafeInteger(Number(v))?Number(v):null;
+  };
+  const remaining=number("x-ratelimit-remaining"),reset=number("x-ratelimit-reset"),retryAfter=number("retry-after");
+  const limited=response.status===403||response.status===429;
+  const reason=limited&&remaining===0?"primary_rate_limit":
+    limited&&(retryAfter!==null||response.status===429)?"rate_limit_indicated":
+    response.status===403?"forbidden_unknown":"unexpected_http_status";
+  const e=new Error(stage+"_read_failed:"+response.status);
+  e.readDiagnostic={stage,day,http_status:response.status,reason,authenticated,
+    rate_limit_remaining:remaining,rate_limit_reset:reset,retry_after_seconds:retryAfter};
+  return e;
+}
 export async function checkABC({scheduled,mode="off",token="",clock=Date.now,request=fetch}){
   if(mode==="off") return {status:"disabled"};
   if(mode!=="observe"&&mode!=="dispatch") throw new Error("invalid_watchdog_mode");
@@ -21,15 +37,15 @@ export async function checkABC({scheduled,mode="off",token="",clock=Date.now,req
   if(mode==="dispatch"&&!token) throw new Error("missing_abc_dispatch_token");
   const day=local(scheduled).day;
   const headers={"User-Agent":"multimodel-abc-watchdog","Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
-  if(mode==="dispatch") headers.Authorization=`Bearer ${token}`;
+  if(token) headers.Authorization=`Bearer ${token}`;
   const get=async(path,accept)=>request(BASE+path,{method:"GET",headers:{...headers,...(accept?{Accept:accept}:{})},redirect:"manual"});
   // Do not dispatch the pre-migration workflow. It lacks the daily reservation.
   const source=await get(WORKFLOW_FILE,"application/vnd.github.raw+json");
-  if(source.status!==200) throw new Error(`workflow_read_failed:${source.status}`);
+  if(source.status!==200) throw readFailure('workflow',source,day,!!token);
   const code=await source.text();
   if(!code.includes("expected_warsaw_day:")||!code.includes("vars.MM_COLLECTION_ENABLED == 'true'")||!code.includes("tools.mm_paid_claim forecast")||!code.includes("external_dispatch_wrong_warsaw_day")) return {status:"protected_workflow_not_deployed",day};
   const history=await get(RUNS);
-  if(history.status!==200) throw new Error(`run_read_failed:${history.status}`);
+  if(history.status!==200) throw readFailure('run',history,day,!!token);
   const data=await history.json();
   if(!Array.isArray(data.workflow_runs)||!Number.isInteger(data.total_count)||data.total_count<data.workflow_runs.length||data.workflow_runs.length===0&&data.total_count>0) throw new Error("invalid_run_list");
   let previous=false;
@@ -43,7 +59,7 @@ export async function checkABC({scheduled,mode="off",token="",clock=Date.now,req
   if(data.total_count>data.workflow_runs.length&&!previous) throw new Error("incomplete_run_list");
   const tag=await get(`/git/ref/tags/mm-paid-forecast-${day}`);
   if(tag.status===200) return {status:"paid_attempt_reserved",day};
-  if(tag.status!==404) throw new Error(`claim_read_failed:${tag.status}`);
+  if(tag.status!==404) throw readFailure('claim',tag,day,!!token);
   if(!validWindow(scheduled,clock())) return {status:"window_closed_before_dispatch",day};
   if(mode==="observe") return {status:"would_dispatch",day};
   // Exactly one POST per invocation, never retry uncertain responses.
@@ -58,7 +74,12 @@ export async function checkABC({scheduled,mode="off",token="",clock=Date.now,req
   return {status:"dispatch_accepted",day};
 }
 async function scheduled(controller,env){
-  const result=await checkABC({scheduled:controller.scheduledTime,mode:env.ABC_WATCHDOG_MODE??"off",token:env.ABC_DISPATCH_TOKEN??""});
-  console.log("ABC_WATCHDOG",JSON.stringify(result));
+  try{
+    const result=await checkABC({scheduled:controller.scheduledTime,mode:env.ABC_WATCHDOG_MODE??"off",token:env.ABC_DISPATCH_TOKEN??""});
+    console.log("ABC_WATCHDOG",JSON.stringify(result));
+  }catch(e){
+    if(e.readDiagnostic) console.log("ABC_WATCHDOG_READ_FAILURE",JSON.stringify(e.readDiagnostic));
+    throw e;
+  }
 }
 export default {scheduled};
