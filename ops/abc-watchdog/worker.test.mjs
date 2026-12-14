@@ -6,7 +6,7 @@ function fixture(overrides={}){
   const calls=[];
   const source="expected_warsaw_day:\nvars.MM_COLLECTION_ENABLED == 'true'\ntools.mm_paid_claim forecast\nexternal_dispatch_wrong_warsaw_day";
   const old={created_at:"2026-11-30T20:11:12Z",status:"completed",head_branch:"main"};
-  const response=(status,value)=>({status,text:async()=>String(value??""),json:async()=>value});
+  const response=(status,value)=>({status,headers:{get:k=>overrides.headers?.[k]??null},text:async()=>String(value??""),json:async()=>value});
   const request=async(url,options)=>{
     if(!url.startsWith("https://api.github.com/repos/karolbarankiewicz1984-ui/kb-score-model/"))throw new Error("unexpected_host_or_repo");
     eq(options.redirect,"manual");
@@ -79,3 +79,25 @@ async function suite(check){
   return count;
 }
 test("ABC external watchdog safety and Warsaw timing",async()=>assert.equal(await suite(checkABC),28));
+
+test("optional token in observe authenticates reads but never posts",async()=>{
+ const f=fixture(),winter=Date.parse("2026-12-01T07:43:00Z");
+ const r=await checkABC({scheduled:winter,clock:()=>winter,mode:"observe",token:"test-placeholder",request:f.request});
+ eq(r.status,"would_dispatch");eq(f.calls.length,3);eq(f.calls.every(c=>c.method==="GET"&&c.auth),true);
+});
+test("403/429 diagnostics classify only supported numeric evidence; never retry or POST",async()=>{
+ const winter=Date.parse("2026-12-01T07:43:00Z");
+ for(const [status,headers,reason] of [
+ [403,{"x-ratelimit-remaining":"0","x-ratelimit-reset":"1796100000"},"primary_rate_limit"],
+ [403,{"retry-after":"60"},"rate_limit_indicated"],
+ [429,{},"rate_limit_indicated"],
+ [403,{"retry-after":"secret-looking-string","x-ratelimit-remaining":"invalid"},"forbidden_unknown"]]){
+   const f=fixture({sourceStatus:status,headers});
+   await assert.rejects(checkABC({scheduled:winter,clock:()=>winter,mode:"dispatch",token:"test-placeholder",request:f.request}),e=>{
+     eq(e.message,"workflow_read_failed:"+status);eq(e.readDiagnostic.reason,reason);eq(e.readDiagnostic.http_status,status);
+     eq(e.readDiagnostic.authenticated,true);assert.ok(!JSON.stringify(e.readDiagnostic).includes("test-placeholder"));
+     assert.ok(!JSON.stringify(e.readDiagnostic).includes("secret-looking-string"));return true;
+   });
+   eq(f.calls.length,1);eq(f.calls[0].method,"GET");
+ }
+});
