@@ -121,6 +121,22 @@ def check(path):
             raise ValueError("invalid_source_run_id")
     return manifest
 
+def validate_observation_clock(path, now):
+    with ZipFile(path) as z:
+        audit=decode(z.read("AUDIT.json"))
+    if "mm06" not in audit:
+        return
+    try:
+        progress=audit["mm06"]["holdout_progress"]
+        as_of=stamp(progress["as_of_utc"])
+        if not stamp(progress["registered_start_utc"]) <= as_of <= now:
+            raise ValueError("invalid_observation_chronology")
+        if any(stamp(a["artifact_created_at"]) > as_of for a in progress["artifacts"]):
+            raise ValueError("invalid_observation_chronology")
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise ValueError("invalid_observation_chronology") from exc
+
+
 def current_snapshot(manifest, now):
     forecast = stamp(manifest["forecast_cutoff_utc"])
     audit = stamp(manifest["audit_as_of_utc"])
@@ -134,7 +150,9 @@ def current_snapshot(manifest, now):
 
 def publish(client, bucket, path, *, clock=lambda: datetime.now(timezone.utc)):
     manifest = check(path)
-    current_snapshot(manifest, clock())
+    now=clock()
+    current_snapshot(manifest, now)
+    validate_observation_clock(path, now)
     condition = {"IfNoneMatch": "*"}
     try:
         old = client.get_object(Bucket=bucket, Key=KEY)
@@ -159,6 +177,7 @@ def publish(client, bucket, path, *, clock=lambda: datetime.now(timezone.utc)):
                     if total != old["ContentLength"]:
                         raise ValueError("truncated_previous_bundle")
                 previous = check(previous_path)
+                validate_observation_clock(previous_path, now)
                 comparison_evidence(path, previous_path, manifest, previous)
                 try:
                     newer = compare(manifest, previous)

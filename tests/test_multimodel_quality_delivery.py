@@ -210,6 +210,19 @@ class RepeatPublicationTest(unittest.TestCase):
                         with ZipFile(bad,"w") as z:
                             for k,raw in v.items():z.writestr(k,raw)
                             z.writestr("MANIFEST.json",encode(q))
-                    with self.assertRaisesRegex(ValueError,"same_cutoff"):
+                    with self.assertRaisesRegex(ValueError,"invalid_observation_chronology" if mutation=="future" else "same_cutoff"):
                         publish(storage,"test",bad,clock=clock)
                     self.assertEqual(storage.old,old.read_bytes());self.assertFalse(storage.puts)
+
+
+    def test_future_observation_rejected_even_without_previous_snapshot(self):
+        from datetime import datetime, timezone
+        from tools.panel_publish import publish
+        from tests.test_panel_private_sync import Storage, make
+        with tempfile.TemporaryDirectory() as d:
+            path=make(Path(d)/"future.zip",payload={"mm06":{"holdout_progress":{
+                "as_of_utc":"2027-01-01T00:00:00Z","registered_start_utc":"2026-11-23T00:00:00Z","artifacts":[]}}})
+            for storage in (Storage(),Storage(path.read_bytes())):
+                with self.assertRaisesRegex(ValueError,"invalid_observation_chronology"):
+                    publish(storage,"test",path,clock=lambda:datetime(2026,11,24,14,tzinfo=timezone.utc))
+                self.assertFalse(storage.puts)
