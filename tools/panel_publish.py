@@ -4,25 +4,107 @@ Only run on a trusted machine or private CI, never upload the bundle as a
 public GitHub artifact. No credentials in command arguments or output.
 """
 import argparse
+import json
 from datetime import datetime, timedelta, timezone
 import os
 import re
 import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from github_models.panel_export import verify, MAX_BYTES, stamp
+from zipfile import ZipFile
+from github_models.panel_export import verify, MAX_BYTES, stamp, decode, encode, digest
 
 KEY = "multimodel/latest.zip"
+
+def manifest_core(m):
+    return {k:v for k,v in m.items() if k not in ("files", "generated_at_utc")}
+
 
 def compare(current, previous):
     for field in ("forecast_cutoff_utc", "audit_as_of_utc"):
         if stamp(current[field]) < stamp(previous[field]):
             raise ValueError("older_snapshot:" + field)
     if all(stamp(current[f]) == stamp(previous[f]) for f in ("forecast_cutoff_utc", "audit_as_of_utc")):
-        if current["files"] != previous["files"]:
+        if (encode(manifest_core(current)) != encode(manifest_core(previous)) or
+                encode(current["files"]) != encode(previous["files"])):
             raise ValueError("same_cutoff_conflicting_payload")
         return False
     return True
+
+def same_observation_only(current_path, previous_path, current, previous, *, now):
+    """Recognize only a regenerated observation timestamp; NEVER authorize a write.
+
+    Both manifests must already have passed check(). Every source and every
+    non-AUDIT payload must be identical. A changed receipt, result, report,
+    provenance, or even a different cutoff is still a conflict.
+    """
+    fields = ("forecast_cutoff_utc", "audit_as_of_utc")
+    if any(stamp(current[f]) != stamp(previous[f]) for f in fields):
+        return False
+    if encode(manifest_core(current)) != encode(manifest_core(previous)):
+        return False
+    if set(current["files"]) != set(previous["files"]):
+        return False
+    if any(encode(current["files"][k]) != encode(previous["files"][k])
+           for k in current["files"] if k != "AUDIT.json"):
+        return False
+
+    if any(set(m["files"]["AUDIT.json"]) != {"sha256", "bytes"} for m in (current, previous)):
+        return False
+
+    def audit_core(path):
+        with ZipFile(path) as z:
+            raw=z.read("AUDIT.json")
+        audit = decode(raw)
+        if raw != encode(audit):
+            return None
+        d = audit.get("mm06")
+        if not isinstance(d, dict) or d.get("schema") != "multimodel-quality-delivery-v1":
+            return None
+        report, v, progress = d.get("report"), d.get("verification"), d.get("holdout_progress")
+        if not all(isinstance(x, dict) for x in (report, v, progress)):
+            return None
+        if v.get("status") != "PASS" or v.get("report_sha256") != digest(encode(report)):
+            return None
+        if progress.get("schema") != "multimodel-holdout-progress-v1":
+            return None
+        if any(progress.get(k) is not False for k in
+               ("independent_validation_ready", "calibration_authorized", "top_eligible")):
+            return None
+        if type(progress.get("independent_settled_fixtures")) is not int or progress["independent_settled_fixtures"] != 0:
+            return None
+        try:
+            as_of = stamp(progress["as_of_utc"])
+            if not stamp(progress["registered_start_utc"]) <= as_of <= now:
+                return None
+            if any(stamp(a["artifact_created_at"]) > as_of for a in progress["artifacts"]):
+                return None
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return None
+        del progress["as_of_utc"]
+        return as_of, encode(audit)
+
+    a, b = audit_core(current_path), audit_core(previous_path)
+    if a is None or b is None or a[0] <= b[0] or a[1] != b[1]:
+        return False
+    print("MM06_NORMALIZED_AUDIT_SHA256="+digest(a[1]))
+    return True
+
+
+def comparison_evidence(current_path, previous_path, current, previous):
+    """Private CI logs: integrity hashes and difference categories only, no rows."""
+    def evidence(path,m):
+        return dict(zip_sha256=digest(Path(path).read_bytes()),
+                    manifest_core_sha256=digest(encode(manifest_core(m))),
+                    files={k:v["sha256"] for k,v in sorted(m["files"].items())})
+    print("MM_SNAPSHOT_COMPARE="+json.dumps(dict(
+        current=evidence(current_path,current),previous=evidence(previous_path,previous),
+        changed_files=[k for k in sorted(current["files"]) if
+                       encode(current["files"][k])!=encode(previous["files"][k])],
+        manifest_core_changed=encode(manifest_core(current))!=encode(manifest_core(previous)),
+        generation_changed=current.get("generated_at_utc")!=previous.get("generated_at_utc")),sort_keys=True))
+
+
 
 def check(path):
     if Path(path).stat().st_size > MAX_BYTES:
@@ -39,6 +121,22 @@ def check(path):
             raise ValueError("invalid_source_run_id")
     return manifest
 
+def validate_observation_clock(path, now):
+    with ZipFile(path) as z:
+        audit=decode(z.read("AUDIT.json"))
+    if "mm06" not in audit:
+        return
+    try:
+        progress=audit["mm06"]["holdout_progress"]
+        as_of=stamp(progress["as_of_utc"])
+        if not stamp(progress["registered_start_utc"]) <= as_of <= now:
+            raise ValueError("invalid_observation_chronology")
+        if any(stamp(a["artifact_created_at"]) > as_of for a in progress["artifacts"]):
+            raise ValueError("invalid_observation_chronology")
+    except (KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise ValueError("invalid_observation_chronology") from exc
+
+
 def current_snapshot(manifest, now):
     forecast = stamp(manifest["forecast_cutoff_utc"])
     audit = stamp(manifest["audit_as_of_utc"])
@@ -52,7 +150,9 @@ def current_snapshot(manifest, now):
 
 def publish(client, bucket, path, *, clock=lambda: datetime.now(timezone.utc)):
     manifest = check(path)
-    current_snapshot(manifest, clock())
+    now=clock()
+    current_snapshot(manifest, now)
+    validate_observation_clock(path, now)
     condition = {"IfNoneMatch": "*"}
     try:
         old = client.get_object(Bucket=bucket, Key=KEY)
@@ -77,8 +177,18 @@ def publish(client, bucket, path, *, clock=lambda: datetime.now(timezone.utc)):
                     if total != old["ContentLength"]:
                         raise ValueError("truncated_previous_bundle")
                 previous = check(previous_path)
-            if not compare(manifest, previous):
-                return "unchanged"
+                validate_observation_clock(previous_path, now)
+                comparison_evidence(path, previous_path, manifest, previous)
+                try:
+                    newer = compare(manifest, previous)
+                except ValueError as exc:
+                    if (str(exc) != "same_cutoff_conflicting_payload" or
+                            not same_observation_only(path, previous_path, manifest, previous, now=clock())):
+                        raise
+                    print("MM06_REPEAT_OBSERVATION_ONLY=unchanged")
+                    return "unchanged"
+                if not newer:
+                    return "unchanged"
             condition = {"IfMatch": old["ETag"]}
         finally:
             stream.close()

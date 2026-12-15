@@ -139,3 +139,90 @@ class DeliveryStatusTest(unittest.TestCase):
         for value in ("id: enrich","id: inspect","id: write","MM06_PAYLOAD=","MM06_PUBLICATION=","GITHUB_STEP_SUMMARY","not_published","continue-on-error: true","tools.panel_quality_status","--publish-private"):
             self.assertIn(value,s)
         self.assertIn("steps.prepare.outputs.ready == 'true' && (inputs.publish || github.event_name == 'schedule')",s)
+
+
+class RepeatPublicationTest(unittest.TestCase):
+    def test_only_observation_clock_can_be_noop_not_a_write(self):
+        from datetime import datetime, timezone
+        from tools.panel_publish import publish
+        from tests.test_panel_private_sync import Storage
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            at="2026-12-06T08:00:00Z"
+            replay=dict(schema="multimodel-quality-replay-v1",as_of_utc=at,rows=[],
+                        engine_sha="a"*40,archive_sha=BASELINE_SHA,
+                        history_sha256=digest(encode([])),events_sha256=digest(encode([])),sources=[])
+            r=report(replay,root,{"schema":"multimodel-priced-shadow-outcomes-v1","entries":[]},
+                     START,registered_baseline=BASELINE_SHA)
+            sections={s:{} for s in SECTIONS}
+            sections["AUDIT"]={"abc":{"as_of_utc":at}}
+            sections["RESULTS"]={"source_results":[],"source_events":[]}
+            data={s+".json":encode(v) for s,v in sections.items()}
+            manifest=dict(schema=SCHEMA,forecast_cutoff_utc=at,audit_as_of_utc=at,
+                          publication="local_only",historical_snapshot=True,
+                          sources={k:{"run_id":i+1} for i,k in enumerate(["abc","odds","audit"])},
+                          files={k:{"sha256":digest(v),"bytes":len(v)} for k,v in data.items()})
+            def write(path, payload, m):
+                m=copy.deepcopy(m)
+                m["files"]={k:{"sha256":digest(v),"bytes":len(v)} for k,v in payload.items()}
+                with ZipFile(path,"w") as z:
+                    for k,v in payload.items():z.writestr(k,v)
+                    z.writestr("MANIFEST.json",encode(m))
+                return path
+            base=write(root/"base.zip",data,manifest)
+            old=root/"old.zip";candidate=root/"candidate.zip"
+            attach(base,r,progress([observation()],as_of="2026-12-06T09:00:00Z"),old)
+            attach(base,r,progress([observation()],as_of="2026-12-06T10:00:00Z"),candidate)
+            storage=Storage(old.read_bytes())
+            clock=lambda:datetime(2026,12,6,11,tzinfo=timezone.utc)
+            self.assertEqual(publish(storage,"test",candidate,clock=clock),"unchanged")
+            self.assertEqual(storage.old,old.read_bytes());self.assertFalse(storage.puts)
+            # Strict manifest-only comparison remains unchanged for all callers.
+            with self.assertRaisesRegex(ValueError,"same_cutoff"):
+                compare(check(candidate),check(old))
+            with ZipFile(candidate) as z:
+                m=check(candidate);payload={k:z.read(k) for k in m["files"]}
+            for mutation in ("receipt","report","other_audit","other_file","source","base_only","future","reverse","format","descriptor","source_only","oldest_only","source_digest","member_digest"):
+                with self.subTest(mutation=mutation):
+                    q=copy.deepcopy(m);v=copy.deepcopy(payload)
+                    audit=json.loads(v["AUDIT.json"])
+                    if mutation=="receipt":audit["mm06"]["holdout_progress"]["reserved_fixtures"]+=1
+                    elif mutation=="report":
+                        audit["mm06"]["report"]["changed"]=True
+                        audit["mm06"]["verification"]["report_sha256"]=digest(encode(audit["mm06"]["report"]))
+                    elif mutation=="other_audit":audit["different"]=True
+                    elif mutation=="other_file":v["RESULTS.json"]=encode({"changed":True})
+                    elif mutation=="source":q["sources"]["abc"]["run_id"]+=1
+                    elif mutation=="base_only":del audit["mm06"]
+                    elif mutation=="future":audit["mm06"]["holdout_progress"]["as_of_utc"]="2027-01-01T00:00:00Z"
+                    elif mutation=="reverse":audit["mm06"]["holdout_progress"]["as_of_utc"]="2026-12-06T08:30:00Z"
+                    elif mutation=="source_only":q["sources"]["abc"]["run_id"]+=1
+                    elif mutation=="oldest_only":q["oldest_audit_as_of_utc"]="2026-12-06T07:59:00Z"
+                    elif mutation=="source_digest":q["sources"]["abc"]["zip_sha256"]="f"*64
+                    elif mutation=="member_digest":q["sources"]["abc"]["members"]={"file":"f"*64}
+                    v["AUDIT.json"]=encode(audit)
+                    if mutation in ("source_only","oldest_only","source_digest","member_digest","format","descriptor"):
+                        with ZipFile(old) as z:v["AUDIT.json"]=z.read("AUDIT.json")
+                    if mutation=="format":v["AUDIT.json"]=b" "+v["AUDIT.json"]
+                    bad=write(root/(mutation+".zip"),v,q)
+                    if mutation=="descriptor":
+                        q=check(bad);q["files"]["AUDIT.json"]["extra"]=True
+                        with ZipFile(bad,"w") as z:
+                            for k,raw in v.items():z.writestr(k,raw)
+                            z.writestr("MANIFEST.json",encode(q))
+                    with self.assertRaisesRegex(ValueError,"invalid_observation_chronology" if mutation=="future" else "same_cutoff"):
+                        publish(storage,"test",bad,clock=clock)
+                    self.assertEqual(storage.old,old.read_bytes());self.assertFalse(storage.puts)
+
+
+    def test_future_observation_rejected_even_without_previous_snapshot(self):
+        from datetime import datetime, timezone
+        from tools.panel_publish import publish
+        from tests.test_panel_private_sync import Storage, make
+        with tempfile.TemporaryDirectory() as d:
+            path=make(Path(d)/"future.zip",payload={"mm06":{"holdout_progress":{
+                "as_of_utc":"2027-01-01T00:00:00Z","registered_start_utc":"2026-11-23T00:00:00Z","artifacts":[]}}})
+            for storage in (Storage(),Storage(path.read_bytes())):
+                with self.assertRaisesRegex(ValueError,"invalid_observation_chronology"):
+                    publish(storage,"test",path,clock=lambda:datetime(2026,11,24,14,tzinfo=timezone.utc))
+                self.assertFalse(storage.puts)

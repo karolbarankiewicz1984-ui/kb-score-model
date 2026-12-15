@@ -1,0 +1,29 @@
+name: MM-06 historical retry read-only regression
+on:
+  pull_request:
+    paths:
+      - 'tools/mm06_retry_replay.py'
+      - '.github/workflows/mm06-retry-replay-ci.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        day: ['2026-12-12','2026-12-13']
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Rebuild from historical public artifacts and test no-write path
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAY: ${{ matrix.day }}
+        run: python -m tools.mm06_retry_replay --day "$DAY"
