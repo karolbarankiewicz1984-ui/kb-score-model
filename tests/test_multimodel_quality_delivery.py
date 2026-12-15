@@ -182,7 +182,7 @@ class RepeatPublicationTest(unittest.TestCase):
                 compare(check(candidate),check(old))
             with ZipFile(candidate) as z:
                 m=check(candidate);payload={k:z.read(k) for k in m["files"]}
-            for mutation in ("receipt","report","other_audit","other_file","source","base_only"):
+            for mutation in ("receipt","report","other_audit","other_file","source","base_only","future","reverse","format","descriptor","source_only","oldest_only","source_digest","member_digest"):
                 with self.subTest(mutation=mutation):
                     q=copy.deepcopy(m);v=copy.deepcopy(payload)
                     audit=json.loads(v["AUDIT.json"])
@@ -193,9 +193,23 @@ class RepeatPublicationTest(unittest.TestCase):
                     elif mutation=="other_audit":audit["different"]=True
                     elif mutation=="other_file":v["RESULTS.json"]=encode({"changed":True})
                     elif mutation=="source":q["sources"]["abc"]["run_id"]+=1
-                    else:del audit["mm06"]
+                    elif mutation=="base_only":del audit["mm06"]
+                    elif mutation=="future":audit["mm06"]["holdout_progress"]["as_of_utc"]="2027-01-01T00:00:00Z"
+                    elif mutation=="reverse":audit["mm06"]["holdout_progress"]["as_of_utc"]="2026-12-06T08:30:00Z"
+                    elif mutation=="source_only":q["sources"]["abc"]["run_id"]+=1
+                    elif mutation=="oldest_only":q["oldest_audit_as_of_utc"]="2026-12-06T07:59:00Z"
+                    elif mutation=="source_digest":q["sources"]["abc"]["zip_sha256"]="f"*64
+                    elif mutation=="member_digest":q["sources"]["abc"]["members"]={"file":"f"*64}
                     v["AUDIT.json"]=encode(audit)
+                    if mutation in ("source_only","oldest_only","source_digest","member_digest","format","descriptor"):
+                        with ZipFile(old) as z:v["AUDIT.json"]=z.read("AUDIT.json")
+                    if mutation=="format":v["AUDIT.json"]=b" "+v["AUDIT.json"]
                     bad=write(root/(mutation+".zip"),v,q)
+                    if mutation=="descriptor":
+                        q=check(bad);q["files"]["AUDIT.json"]["extra"]=True
+                        with ZipFile(bad,"w") as z:
+                            for k,raw in v.items():z.writestr(k,raw)
+                            z.writestr("MANIFEST.json",encode(q))
                     with self.assertRaisesRegex(ValueError,"same_cutoff"):
                         publish(storage,"test",bad,clock=clock)
                     self.assertEqual(storage.old,old.read_bytes());self.assertFalse(storage.puts)
