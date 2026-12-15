@@ -30,7 +30,7 @@ jobs:
       - name: Checkout pinned, independently tested OddsPapi research implementation
         uses: actions/checkout@v4
         with:
-          ref: f9aa94343efff7911fddcf5957b31884e150fc31
+          ref: b8b26bbddeb1e9e8f8c3a31dce205fe723c48d46
           persist-credentials: false
       - name: Read immutable GitHub Models V2 inputs
         uses: actions/checkout@v4
