@@ -10,7 +10,8 @@ head_sampling_rate = 1
 
 [vars]
 ABC_WATCHDOG_MODE = "off"
+ABC_DISPATCH_ARMED = "false"
 
 [triggers]
-# 08:43 Europe/Warsaw: code admits only the matching DST slot.
+# 07:43 UTC = 26 min after ABC cron, all seasons; 06:43 is a no-op.
 crons = ["43 6 * * *", "43 7 * * *"]
