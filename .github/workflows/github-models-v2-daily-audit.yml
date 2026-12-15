@@ -9,6 +9,11 @@ on:
         type: string
         required: false
         default: ''
+      expected_main_sha:
+        description: 'Reviewed main commit for the external watchdog; reject a moved revision'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -23,6 +28,7 @@ jobs:
     env:
       MM_SPLIT_MODE: ${{ vars.MM_SPLIT_ENABLED }}
       EXPECTED_WARSAW_DAY: ${{ inputs.expected_warsaw_day }}
+      EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -30,6 +36,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -n "$EXPECTED_MAIN_SHA" && ( -z "$EXPECTED_WARSAW_DAY" || "$EXPECTED_MAIN_SHA" != "$GITHUB_SHA" ) ]]; then
+            echo '::error::external_dispatch_main_revision_changed'
+            exit 1
+          fi
           if [[ -n "$EXPECTED_WARSAW_DAY" && "$EXPECTED_WARSAW_DAY" != "$(TZ=Europe/Warsaw date +%F)" ]]; then
             echo '::error::external_dispatch_wrong_warsaw_day'
             exit 1

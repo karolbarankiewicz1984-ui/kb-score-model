@@ -1,9 +1,16 @@
 // Independent ABC trigger; no sport providers or R2 access.
 const BASE="https://api.github.com/repos/karolbarankiewicz1984-ui/kb-score-model";
 const WORKFLOW="github-models-v2-daily-audit.yml";
-const RUNS="/actions/workflows/github-models-v2-daily-audit.yml/runs?branch=main&per_page=30";
-const DISPATCH="/actions/workflows/github-models-v2-daily-audit.yml/dispatches";
-const WORKFLOW_FILE="/contents/.github/workflows/github-models-v2-daily-audit.yml?ref=main";
+const RUNS="/actions/workflows/"+WORKFLOW+"/runs?branch=main&per_page=100";
+const DISPATCH="/actions/workflows/"+WORKFLOW+"/dispatches";
+const REVIEWED_FILES={
+  [".github/workflows/"+WORKFLOW]: "e7e7a744e3e51991c49fff70d0be02ba312a0c20",
+  "tools/mm_paid_claim.py": "1c870dd5297087fd0740cd5f2b59f788ea08192a",
+  "tools/panel_prepare.py": "ceaeafa7e78459addda82f1b9fbf357f8812df60"
+};
+const KNOWN_TAG="/git/ref/tags/mm-paid-forecast-2026-12-13";
+const KNOWN_TAG_SHA="96305ca1780783f9616141a933ec45f2b9fce5eb";
+const MAX_PAGES=5;
 const fmt=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Warsaw",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 function local(ms){
   if(!Number.isFinite(ms)) throw new Error("invalid_timestamp");
@@ -12,7 +19,10 @@ function local(ms){
 }
 function validWindow(scheduled,now){
   const s=local(scheduled), n=local(now);
-  return s.minute===8*60+43 && s.day===n.day && now>=scheduled && now-scheduled<=20*60*1000;
+  // Fixed UTC slot is 26 minutes AFTER GitHub's 07:17 UTC cron all year.
+  const utc=new Date(scheduled);
+  return utc.getUTCHours()===7 && utc.getUTCMinutes()===43 && s.day===n.day &&
+    now>=scheduled && now-scheduled<=20*60*1000;
 }
 // Log only allowlisted numeric rate-limit metadata; never bodies, tokens or headers wholesale.
 function readFailure(stage,response,day,authenticated){
@@ -30,7 +40,7 @@ function readFailure(stage,response,day,authenticated){
     rate_limit_remaining:remaining,rate_limit_reset:reset,retry_after_seconds:retryAfter};
   return e;
 }
-export async function checkABC({scheduled,mode="off",token="",clock=Date.now,request=fetch}){
+export async function checkABC({scheduled,mode="off",token="",armed=false,clock=Date.now,request=fetch}){
   if(mode==="off") return {status:"disabled"};
   if(mode!=="observe"&&mode!=="dispatch") throw new Error("invalid_watchdog_mode");
   if(!validWindow(scheduled,clock())) return {status:"outside_warsaw_window"};
@@ -39,34 +49,61 @@ export async function checkABC({scheduled,mode="off",token="",clock=Date.now,req
   const headers={"User-Agent":"multimodel-abc-watchdog","Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};
   if(token) headers.Authorization=`Bearer ${token}`;
   const get=async(path,accept)=>request(BASE+path,{method:"GET",headers:{...headers,...(accept?{Accept:accept}:{})},redirect:"manual"});
-  // Do not dispatch the pre-migration workflow. It lacks the daily reservation.
-  const source=await get(WORKFLOW_FILE,"application/vnd.github.raw+json");
-  if(source.status!==200) throw readFailure('workflow',source,day,!!token);
-  const code=await source.text();
-  if(!code.includes("expected_warsaw_day:")||!code.includes("vars.MM_COLLECTION_ENABLED == 'true'")||!code.includes("tools.mm_paid_claim forecast")||!code.includes("external_dispatch_wrong_warsaw_day")) return {status:"protected_workflow_not_deployed",day};
-  const history=await get(RUNS);
-  if(history.status!==200) throw readFailure('run',history,day,!!token);
-  const data=await history.json();
-  if(!Array.isArray(data.workflow_runs)||!Number.isInteger(data.total_count)||data.total_count<data.workflow_runs.length||data.workflow_runs.length===0&&data.total_count>0) throw new Error("invalid_run_list");
-  let previous=false;
-  for(const run of data.workflow_runs){
-    const t=Date.parse(run.created_at);
-    if(!Number.isFinite(t)||typeof run.status!=="string"||run.head_branch!=="main") throw new Error("invalid_run_metadata");
-    if(run.status!=="completed") return {status:"existing_active_run",day};
-    if(local(t).day>=day) return {status:"existing_today_run",day};
-    previous=true;
+  const read=async(path,stage)=>{
+    const response=await get(path);
+    if(response.status!==200) throw readFailure(stage,response,day,!!token);
+    return response.json();
+  };
+  const branch=await read("/branches/main","branch");
+  const sha=branch?.commit?.sha;
+  if(branch?.name!=="main"||!(/^[a-f0-9]{40}$/.test(sha??""))) throw new Error("invalid_main_revision");
+  // Check exact Git blob identity, not strings which could appear in comments.
+  for(const [path,reviewed] of Object.entries(REVIEWED_FILES)){
+    const file=await read("/contents/"+path+"?ref="+sha,"workflow");
+    if(file?.type!=="file"||file.path!==path||file.sha!==reviewed) return {status:"protected_workflow_not_deployed",day};
   }
-  if(data.total_count>data.workflow_runs.length&&!previous) throw new Error("incomplete_run_list");
-  const tag=await get(`/git/ref/tags/mm-paid-forecast-${day}`);
+  let total=null;
+  const seen=new Set();
+  for(let page=1;page<=MAX_PAGES;page++){
+    const data=await read(RUNS+"&page="+page,"run");
+    if(!Array.isArray(data.workflow_runs)||!Number.isInteger(data.total_count)||data.total_count<0||
+       data.workflow_runs.length!==Math.min(100,Math.max(0,data.total_count-(page-1)*100))||
+       (total!==null&&total!==data.total_count)) throw new Error("invalid_or_changed_run_list");
+    total=data.total_count;
+    let today=false;
+    for(const run of data.workflow_runs){
+      const t=Date.parse(run.created_at);
+      if(!Number.isFinite(t)||!Number.isSafeInteger(run.id)||run.id<=0||seen.has(run.id)||
+         typeof run.status!=="string"||run.head_branch!=="main") throw new Error("invalid_run_metadata");
+      seen.add(run.id);
+      if(run.status!=="completed") return {status:"existing_active_run",day};
+      if(local(t).day>=day) today=true;
+    }
+    // A today's run alone blocks dispatch regardless of any older active run.
+    if(today) return {status:"existing_today_run",day};
+    if(seen.size===total) break;
+    if(page===MAX_PAGES) return {status:"incomplete_run_list",day};
+  }
+  const tag=await get("/git/ref/tags/mm-paid-forecast-"+day);
   if(tag.status===200) return {status:"paid_attempt_reserved",day};
-  if(tag.status!==404) throw readFailure('claim',tag,day,!!token);
+  if(tag.status!==404) throw readFailure("claim",tag,day,!!token);
   if(!validWindow(scheduled,clock())) return {status:"window_closed_before_dispatch",day};
-  if(mode==="observe") return {status:"would_dispatch",day};
+  if(mode==="observe") return {status:"would_dispatch",day,reviewed_sha:sha,authenticated:!!token};
+  // Production prerequisites are fail-closed. Operator must independently
+  // approve quota, variables, logs, branch rules and token before arming.
+  if(!armed||branch.protected!==true) return {status:"dispatch_not_armed_or_main_unprotected",day};
+  const known=await read(KNOWN_TAG,"known_claim");
+  if(known?.ref!=="refs/tags/mm-paid-forecast-2026-12-13"||known?.object?.sha!==KNOWN_TAG_SHA)
+    return {status:"claim_read_permission_unproven",day};
+  const again=await read("/branches/main","branch");
+  if(again?.name!=="main"||again?.protected!==true||again?.commit?.sha!==sha)
+    return {status:"main_revision_changed",day};
+  if(!validWindow(scheduled,clock())) return {status:"window_closed_before_dispatch",day};
   // Exactly one POST per invocation, never retry uncertain responses.
   // GitHub's atomic paid claim is the final cross-trigger race protection.
   let response;
   try {
-    response=await request(BASE+DISPATCH,{method:"POST",headers:{...headers,"Content-Type":"application/json"},redirect:"manual",body:JSON.stringify({ref:"main",inputs:{expected_warsaw_day:day}})});
+    response=await request(BASE+DISPATCH,{method:"POST",headers:{...headers,"Content-Type":"application/json"},redirect:"manual",body:JSON.stringify({ref:"main",inputs:{expected_warsaw_day:day,expected_main_sha:sha}})});
   } catch {
     return {status:"dispatch_unconfirmed",day};
   }
@@ -75,7 +112,7 @@ export async function checkABC({scheduled,mode="off",token="",clock=Date.now,req
 }
 async function scheduled(controller,env){
   try{
-    const result=await checkABC({scheduled:controller.scheduledTime,mode:env.ABC_WATCHDOG_MODE??"off",token:env.ABC_DISPATCH_TOKEN??""});
+    const result=await checkABC({scheduled:controller.scheduledTime,mode:env.ABC_WATCHDOG_MODE??"off",token:env.ABC_DISPATCH_TOKEN??"",armed:env.ABC_DISPATCH_ARMED==="true"});
     console.log("ABC_WATCHDOG",JSON.stringify(result));
   }catch(e){
     if(e.readDiagnostic) console.log("ABC_WATCHDOG_READ_FAILURE",JSON.stringify(e.readDiagnostic));

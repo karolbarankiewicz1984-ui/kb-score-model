@@ -1,103 +1,96 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {checkABC} from "./worker.mjs";
-function eq(a,b){if(JSON.stringify(a)!==JSON.stringify(b))throw new Error(`expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`);}
-function fixture(overrides={}){
-  const calls=[];
-  const source="expected_warsaw_day:\nvars.MM_COLLECTION_ENABLED == 'true'\ntools.mm_paid_claim forecast\nexternal_dispatch_wrong_warsaw_day";
-  const old={created_at:"2026-11-30T20:11:12Z",status:"completed",head_branch:"main"};
-  const response=(status,value)=>({status,headers:{get:k=>overrides.headers?.[k]??null},text:async()=>String(value??""),json:async()=>value});
-  const request=async(url,options)=>{
-    if(!url.startsWith("https://api.github.com/repos/karolbarankiewicz1984-ui/kb-score-model/"))throw new Error("unexpected_host_or_repo");
-    eq(options.redirect,"manual");
-    calls.push({url,method:options.method,body:options.body,auth:!!options.headers.Authorization});
-    if(options.method==="POST"){
-      if(overrides.networkFailure)throw new Error("network");
-      return response(overrides.postStatus??204);
-    }
-    if(url.includes("/contents/"))return response(overrides.sourceStatus??200,overrides.source??source);
-    if(url.includes("/runs?"))return response(overrides.runStatus??200,overrides.data??{total_count:1,workflow_runs:[old]});
-    if(url.includes("/git/ref/"))return response(overrides.tagStatus??404,{});
-    throw new Error("unexpected_path");
-  };
-  return {calls,request};
+const WIN=Date.parse("2026-12-15T07:43:00Z");
+const SUM=Date.parse("2027-07-01T07:43:00Z");
+const SHA="a".repeat(40);
+const FILES={
+  ".github/workflows/github-models-v2-daily-audit.yml":"e7e7a744e3e51991c49fff70d0be02ba312a0c20",
+  "tools/mm_paid_claim.py":"1c870dd5297087fd0740cd5f2b59f788ea08192a",
+  "tools/panel_prepare.py":"ceaeafa7e78459addda82f1b9fbf357f8812df60"
+};
+function run(id,created_at="2026-12-14T03:00:00Z",status="completed"){
+ return {id,created_at,status,head_branch:"main"};
 }
-async function suite(check){
-  const winter=Date.parse("2026-12-01T07:43:00Z");
-  const summer=Date.parse("2026-07-01T06:43:00Z");
-  const previous={created_at:"2026-11-30T20:11:12Z",status:"completed",head_branch:"main"};
-  const today={created_at:"2026-12-01T07:17:00Z",status:"completed",head_branch:"main"};
-  const cases=[
-    ["off",{}, {mode:"off"},"disabled",0],
-    ["wrong UTC slot in winter",{}, {scheduled:winter-3600000,clock:()=>winter-3600000},"outside_warsaw_window",0],
-    ["stale event",{}, {clock:()=>winter+21*60000},"outside_warsaw_window",0],
-    ["future event",{}, {clock:()=>winter-1000},"outside_warsaw_window",0],
-    ["old workflow", {source:"workflow_dispatch:"},{},"protected_workflow_not_deployed",1],
-    ["today success",{data:{total_count:1,workflow_runs:[today]}},{},"existing_today_run",2],
-    ["today failed still not retried",{data:{total_count:1,workflow_runs:[{...today,conclusion:"failure"}]}},{},"existing_today_run",2],
-    ["older active run",{data:{total_count:1,workflow_runs:[{...previous,status:"in_progress"}]}},{},"existing_active_run",2],
-    ["queued today",{data:{total_count:1,workflow_runs:[{...today,status:"queued"}]}},{},"existing_active_run",2],
-    ["reservation exists",{tagStatus:200},{},"paid_attempt_reserved",3],
-    ["observe read-only",{},{},"would_dispatch",3],
-    ["summer slot",{data:{total_count:0,workflow_runs:[]}}, {scheduled:summer,clock:()=>summer},"would_dispatch",3],
-    ["wrong summer slot",{}, {scheduled:summer+3600000,clock:()=>summer+3600000},"outside_warsaw_window",0],
-    ["dispatch",{}, {mode:"dispatch",token:"test-placeholder"},"dispatch_accepted",4],
-    ["dispatch HTTP 200",{postStatus:200}, {mode:"dispatch",token:"test-placeholder"},"dispatch_accepted",4],
-    ["redirect POST not retried",{postStatus:302}, {mode:"dispatch",token:"test-placeholder"},"dispatch_unconfirmed",4],
-    ["uncertain POST",{postStatus:503}, {mode:"dispatch",token:"test-placeholder"},"dispatch_unconfirmed",4],
-    ["network failure POST",{networkFailure:true}, {mode:"dispatch",token:"test-placeholder"},"dispatch_unconfirmed",4]
-  ];
-  let count=0;
-  for(const [name,overrides,opts,status,n] of cases){
-    const f=fixture(overrides);
-    const r=await check({scheduled:winter,clock:()=>winter,mode:"observe",request:f.request,...opts});
-    eq([name,r.status,f.calls.length],[name,status,n]);
-    const posts=f.calls.filter(c=>c.method==="POST");
-    eq(posts.length,n===4?1:0);
-    if(posts.length){eq(JSON.parse(posts[0].body),{ref:"main",inputs:{expected_warsaw_day:"2026-12-01"}});eq(posts[0].auth,true);}
-    if((opts.mode??"observe")==="observe")eq(f.calls.some(c=>c.auth),false);
-    count++;
-  }
-  for(const [name,overrides,opts,error,n] of [
-    ["no token",{}, {mode:"dispatch"},"missing_abc_dispatch_token",0],
-    ["redirect source GET",{sourceStatus:302},{},"workflow_read_failed:302",1],
-    ["redirect history GET",{runStatus:307},{},"run_read_failed:307",2],
-    ["redirect reservation GET",{tagStatus:308},{},"claim_read_failed:308",3],
-    ["source permission",{sourceStatus:403},{},"workflow_read_failed:403",1],
-    ["run permission",{runStatus:403},{},"run_read_failed:403",2],
-    ["malformed history",{data:{total_count:3,workflow_runs:[]}},{},"invalid_run_list",2],
-    ["malformed run",{data:{total_count:1,workflow_runs:[{created_at:"bad",status:"completed",head_branch:"main"}]}},{},"invalid_run_metadata",2],
-    ["reservation permission",{tagStatus:403},{},"claim_read_failed:403",3]
-  ]){
-    const f=fixture(overrides);let caught="";
-    try{await check({scheduled:winter,clock:()=>winter,mode:"observe",request:f.request,...opts});}catch(e){caught=e.message;}
-    eq([name,caught,f.calls.length],[name,error,n]);eq(f.calls.filter(x=>x.method==="POST").length,0);count++;
-  }
-  const f=fixture();let t=0;
-  const r=await check({scheduled:winter,mode:"dispatch",token:"test-placeholder",request:f.request,clock:()=>t++===0?winter:winter+21*60000});
-  eq(r.status,"window_closed_before_dispatch");eq(f.calls.length,3);count++;
-  return count;
+function fixture(o={}){
+ const calls=[];let branchReads=0;
+ const response=(status,value,headers={})=>({status,json:async()=>value,headers:{get:k=>headers[k]??null}});
+ const request=async(url,options)=>{
+   assert.ok(url.startsWith("https://api.github.com/repos/karolbarankiewicz1984-ui/kb-score-model/"));
+   assert.equal(options.redirect,"manual");
+   const p=new URL(url),path=p.pathname.split("/kb-score-model")[1];calls.push({path,method:options.method,auth:!!options.headers.Authorization,body:options.body});
+   if(options.method==="POST"){if(o.network)throw Error("network");return response(o.post??204);}
+   if(o.fail&&path.includes(o.fail.path))return response(o.fail.status,{},o.fail.headers);
+   if(path==="/branches/main")return response(200,{name:"main",protected:o.protected??true,commit:{sha:++branchReads>1&&o.moved?"b".repeat(40):SHA}});
+   if(path.startsWith("/contents/")){
+     const file=path.slice(10);assert.equal(p.searchParams.get("ref"),SHA);
+     return response(200,{type:"file",path:file,sha:o.badFile===file?"c".repeat(40):FILES[file]});
+   }
+   if(path.includes("/runs")){
+     const page=Number(p.searchParams.get("page")),rows=o.rows??[run(1)];
+     return response(200,o.badList??{total_count:rows.length,workflow_runs:rows.slice((page-1)*100,page*100)});
+   }
+   if(path.includes("2026-12-13"))return response(o.knownStatus??200,{ref:"refs/tags/mm-paid-forecast-2026-12-13",object:{sha:o.badKnown?"d".repeat(40):"96305ca1780783f9616141a933ec45f2b9fce5eb"}});
+   if(path.includes("/git/ref/"))return response(o.tag??404,{});
+   throw Error("unexpected_path");
+ };
+ return {calls,request};
 }
-test("ABC external watchdog safety and Warsaw timing",async()=>assert.equal(await suite(checkABC),28));
-
-test("optional token in observe authenticates reads but never posts",async()=>{
- const f=fixture(),winter=Date.parse("2026-12-01T07:43:00Z");
- const r=await checkABC({scheduled:winter,clock:()=>winter,mode:"observe",token:"test-placeholder",request:f.request});
- eq(r.status,"would_dispatch");eq(f.calls.length,3);eq(f.calls.every(c=>c.method==="GET"&&c.auth),true);
+async function check(f,opts={}){
+ return checkABC({scheduled:WIN,clock:()=>WIN,mode:"observe",request:f.request,...opts});
+}
+test("winter and summer slot after GitHub cron, no POST in observe",async()=>{
+ for(const stamp of [WIN,SUM]){
+   const f=fixture();assert.equal((await check(f,{scheduled:stamp,clock:()=>stamp})).status,"would_dispatch");
+   assert.equal(f.calls.filter(c=>c.method==="POST").length,0);
+   const other=fixture();assert.equal((await check(other,{scheduled:stamp-3600000,clock:()=>stamp-3600000})).status,"outside_warsaw_window");assert.equal(other.calls.length,0);
+ }
+ for(const delta of [-1,1200001]){
+   const f=fixture();assert.equal((await check(f,{clock:()=>WIN+delta})).status,"outside_warsaw_window");assert.equal(f.calls.length,0);
+ }
+ const f=fixture();assert.equal((await check(f,{mode:"off"})).status,"disabled");assert.equal(f.calls.length,0);
 });
-test("403/429 diagnostics classify only supported numeric evidence; never retry or POST",async()=>{
- const winter=Date.parse("2026-12-01T07:43:00Z");
- for(const [status,headers,reason] of [
- [403,{"x-ratelimit-remaining":"0","x-ratelimit-reset":"1796100000"},"primary_rate_limit"],
- [403,{"retry-after":"60"},"rate_limit_indicated"],
- [429,{},"rate_limit_indicated"],
- [403,{"retry-after":"secret-looking-string","x-ratelimit-remaining":"invalid"},"forbidden_unknown"]]){
-   const f=fixture({sourceStatus:status,headers});
-   await assert.rejects(checkABC({scheduled:winter,clock:()=>winter,mode:"dispatch",token:"test-placeholder",request:f.request}),e=>{
-     eq(e.message,"workflow_read_failed:"+status);eq(e.readDiagnostic.reason,reason);eq(e.readDiagnostic.http_status,status);
-     eq(e.readDiagnostic.authenticated,true);assert.ok(!JSON.stringify(e.readDiagnostic).includes("test-placeholder"));
-     assert.ok(!JSON.stringify(e.readDiagnostic).includes("secret-looking-string"));return true;
-   });
-   eq(f.calls.length,1);eq(f.calls[0].method,"GET");
+test("exact reviewed workflow, claim and helper blob identities; no text heuristic",async()=>{
+ for(const path of Object.keys(FILES)){
+   const f=fixture({badFile:path});assert.equal((await check(f)).status,"protected_workflow_not_deployed");assert.ok(f.calls.every(c=>c.method==="GET"));
+ }
+});
+test("full bounded pagination, old active run, today's run and reservation",async()=>{
+ for(const [o,want] of [
+   [{rows:[run(2,"2026-12-15T05:00:00Z")]},"existing_today_run"],
+   [{rows:[run(2,"2026-12-15T05:00:00Z","queued")]},"existing_active_run"],
+   [{rows:[...Array.from({length:100},(_,i)=>run(i+1)),run(101,"2026-12-12T00:00:00Z","in_progress")]},"existing_active_run"],
+   [{rows:Array.from({length:501},(_,i)=>run(i+1))},"incomplete_run_list"],
+   [{tag:200},"paid_attempt_reserved"]]){
+   const f=fixture(o);assert.equal((await check(f)).status,want);assert.ok(f.calls.every(c=>c.method==="GET"));
+ }
+ for(const badList of [{total_count:31,workflow_runs:[]},{total_count:2,workflow_runs:[run(1),run(1)]}]){
+   const f=fixture({badList});await assert.rejects(check(f));assert.ok(f.calls.every(c=>c.method==="GET"));
+ }
+});
+test("dispatch gates, exact revision input, no retry after uncertain POST",async()=>{
+ const opts={mode:"dispatch",token:"test-placeholder",armed:true};
+ await assert.rejects(check(fixture(),{mode:"dispatch"}),/missing_abc_dispatch_token/);
+ for(const [o,extra,want] of [[{}, {armed:false},"dispatch_not_armed_or_main_unprotected"],[{protected:false},{},"dispatch_not_armed_or_main_unprotected"],[{badKnown:true},{},"claim_read_permission_unproven"],[{moved:true},{},"main_revision_changed"]]){
+   const f=fixture(o);assert.equal((await check(f,{...opts,...extra})).status,want);assert.ok(f.calls.every(c=>c.method==="GET"));
+ }
+ for(const o of [{post:204},{post:200},{post:302},{post:503},{network:true}]){
+   const f=fixture(o);const result=await check(f,opts);
+   assert.equal(result.status,(o.post===204||o.post===200)?"dispatch_accepted":"dispatch_unconfirmed");
+   const posts=f.calls.filter(c=>c.method==="POST");assert.equal(posts.length,1);assert.equal(posts[0].auth,true);
+   assert.deepEqual(JSON.parse(posts[0].body),{ref:"main",inputs:{expected_warsaw_day:"2026-12-15",expected_main_sha:SHA}});
+ }
+ const f=fixture();let t=0;assert.equal((await check(f,{...opts,clock:()=>++t===1?WIN:WIN+1200001})).status,"window_closed_before_dispatch");assert.ok(f.calls.every(c=>c.method==="GET"));
+});
+test("authenticated observe only GET; 403/429 diagnostics and redirects fail closed",async()=>{
+ const f=fixture();assert.equal((await check(f,{token:"test-placeholder"})).status,"would_dispatch");assert.ok(f.calls.every(c=>c.auth&&c.method==="GET"));
+ for(const path of ["/branches/","/contents/","/runs","/git/ref/"]){
+   for(const [status,headers,reason] of [[403,{"x-ratelimit-remaining":"0"},"primary_rate_limit"],[429,{"retry-after":"60"},"rate_limit_indicated"],[403,{"retry-after":"secret-looking-string"},"forbidden_unknown"],[307,{},"unexpected_http_status"],[503,{},"unexpected_http_status"]]){
+     const f=fixture({fail:{path,status,headers}});
+     await assert.rejects(check(f,{mode:"dispatch",token:"test-placeholder",armed:true}),e=>{
+       assert.equal(e.readDiagnostic.reason,reason);assert.equal(e.readDiagnostic.http_status,status);
+       assert.ok(!JSON.stringify(e.readDiagnostic).includes("test-placeholder"));assert.ok(!JSON.stringify(e.readDiagnostic).includes("secret-looking-string"));return true;
+     });assert.ok(f.calls.every(c=>c.method==="GET"));
+   }
  }
 });
