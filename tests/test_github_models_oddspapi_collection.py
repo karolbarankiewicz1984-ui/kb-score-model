@@ -51,3 +51,68 @@ class CollectorTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class QuotaRegression(unittest.TestCase):
+    @staticmethod
+    def account(count,limit=250,sub="a"):
+        return {"current_subscription_id":sub,"subscriptions":[{"subscription_id":sub,"is_active":True,
+            "request_limit":limit,"request_count":count,"bookmakers":{"superbet.pl":{}}}]}
+
+    def test_exact_cache_boundary_and_invalid_cache(self):
+        from github_models.oddspapi_collect import _read_catalog
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"markets.json"
+            for n in (99,100,101):
+                path.write_text(json.dumps({"provider":"oddspapi-v4","soccer_markets":[{"sportId":10,"marketId":i} for i in range(n)]}))
+                self.assertEqual(_read_catalog(path) is not None,n>=100)
+            path.write_text("{invalid")
+            self.assertIsNone(_read_catalog(path))
+
+    def test_full_collection_cache_boundaries_and_stale_counter(self):
+        from github_models.oddspapi_collect import collect
+        from collections import Counter
+        items=[{"sportId":10,"marketId":i} for i in range(100)]
+        links={"links":[{"status":"matched","tournament_id":i,"odds_fixture_id":str(i)} for i in range(9)]}
+        for cache,count,allowed,expected in [(100,196,True,4),(100,197,False,0),(99,195,True,5),(99,196,False,0),(None,195,True,5),(None,196,False,0)]:
+            with self.subTest(cache=cache,count=count),tempfile.TemporaryDirectory() as d:
+                path=Path(d)/"2026-12"/"markets.json"
+                if cache is not None:
+                    path.parent.mkdir()
+                    path.write_text(json.dumps({"provider":"oddspapi-v4","soccer_markets":items[:cache]}))
+                calls=Counter()
+                def api(endpoint,**kwargs):
+                    calls[endpoint]+=1
+                    return self.account(count) if endpoint=="account" else items if endpoint=="markets" else []
+                with patch("github_models.oddspapi_collect.api_get",side_effect=api),patch("github_models.oddspapi_collect.join_fixtures",return_value=links),patch("github_models.oddspapi_collect.time.sleep"):
+                    args=dict(now="2026-12-15T08:00:00Z",catalog_path=path,batches=3,output_dir=Path(d)/"out")
+                    if allowed:
+                        result=collect({},**args);self.assertEqual(result["billable_requests_made"],expected)
+                    else:
+                        with self.assertRaises(RuntimeError):collect({},**args)
+                self.assertEqual(sum(v for k,v in calls.items() if k!="account"),expected)
+
+    def test_local_high_water_and_no_retry(self):
+        from github_models.oddspapi_collect import RunBudget
+        budget=RunBudget(self.account(195),5)
+        with patch("github_models.oddspapi_collect.api_get") as api:
+            api.side_effect=lambda endpoint,**kw:self.account(195) if endpoint=="account" else {}
+            for _ in range(5):budget.billed("fixtures",params={})
+            with self.assertRaisesRegex(RuntimeError,"run_odds_spend_guard"):budget.billed("fixtures",params={})
+            self.assertEqual(budget.upper,200)
+        budget=RunBudget(self.account(195),5)
+        with patch("github_models.oddspapi_collect.api_get",side_effect=[self.account(199),{},self.account(195)]) as api:
+            budget.billed("fixtures",params={})
+            with self.assertRaisesRegex(RuntimeError,"local_spend_guard"):budget.billed("fixtures",params={})
+            self.assertEqual(budget.spent,1)
+        budget=RunBudget(self.account(10),5)
+        with patch("github_models.oddspapi_collect.api_get",side_effect=[self.account(10),TimeoutError()]):
+            with self.assertRaises(TimeoutError):budget.billed("fixtures",params={})
+            self.assertEqual(budget.spent,1)
+
+    def test_subscription_change_blocks_before_charge(self):
+        from github_models.oddspapi_collect import RunBudget
+        budget=RunBudget(self.account(10),5)
+        with patch("github_models.oddspapi_collect.api_get",return_value=self.account(10,sub="b")) as api:
+            with self.assertRaisesRegex(RuntimeError,"subscription_changed"):budget.billed("fixtures",params={})
+            self.assertEqual(api.call_count,1)

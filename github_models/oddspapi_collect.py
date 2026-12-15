@@ -77,23 +77,67 @@ def _quota_state(account, anticipated):
     return state, ("sts.pl" in books or "sts" in books)
 
 
-def _cache_catalog(path):
-    dest=Path(path)
-    if dest.is_file():
-        cached=json.loads(dest.read_text(encoding="utf-8"))
-        if (isinstance(cached,dict) and cached.get("provider")=="oddspapi-v4"
-                and isinstance(cached.get("soccer_markets"),list)
-                and len(cached["soccer_markets"])>100):
-            return cached["soccer_markets"],False
-    raw=api_get("markets",params={"language":"en"})
-    if not isinstance(raw,list):
+def _valid_catalog(items):
+    return (isinstance(items,list) and len(items)>=100
+            and all(isinstance(m,dict) and m.get("sportId")==SPORT_ID
+                    and m.get("marketId") is not None for m in items))
+
+
+def _read_catalog(path):
+    try:
+        cached=json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError,ValueError):
+        return None
+    if isinstance(cached,dict) and cached.get("provider")=="oddspapi-v4" and _valid_catalog(cached.get("soccer_markets")):
+        return cached["soccer_markets"]
+    return None
+
+
+def _refresh_catalog(path, billed):
+    raw=billed("markets",params={"language":"en"})
+    if not isinstance(raw,list) or any(not isinstance(m,dict) for m in raw):
         raise ValueError("oddspapi_market_catalog_unknown_shape")
     soccer=[m for m in raw if m.get("sportId")==SPORT_ID]
-    if len(soccer)<100:
-        raise ValueError("oddspapi_market_catalog_too_small")
+    if not _valid_catalog(soccer):
+        raise ValueError("oddspapi_market_catalog_too_small_or_invalid")
     _save(path,{"provider":"oddspapi-v4","cached_at_utc":datetime.now(timezone.utc).isoformat(),
                 "soccer_markets":soccer})
-    return soccer,True
+    return soccer
+
+
+def _cache_catalog(path):
+    cached=_read_catalog(path)
+    return (cached,False) if cached is not None else (_refresh_catalog(path,api_get),True)
+
+
+class RunBudget:
+    """Conservative per-attempt bound, even if account counters lag.
+
+    Never reset the local high-water mark within a run. Shared external
+    consumers remain outside our atomic reservation; stop on any quota doubt.
+    """
+    def __init__(self, account, anticipated):
+        self.initial,self.sts=_quota_state(account,anticipated)
+        self.subscription=account["current_subscription_id"]
+        self.limit=self.initial["request_limit"]
+        self.upper=self.initial["request_count"]
+        self.maximum=anticipated
+        self.spent=0
+
+    def billed(self, endpoint, *, params):
+        if self.spent>=self.maximum:
+            raise RuntimeError("run_odds_spend_guard")
+        account=api_get("account")
+        state,_=_quota_state(account,1)
+        if account["current_subscription_id"]!=self.subscription or state["request_limit"]!=self.limit:
+            raise RuntimeError("subscription_changed_during_collection")
+        self.upper=max(self.upper,state["request_count"])
+        if self.upper+1>min(self.limit-RESERVE,MAX_TOTAL_CALLS):
+            raise RuntimeError("monthly_odds_local_spend_guard")
+        # Charge before the call; a timeout is not permission to retry.
+        self.spent+=1
+        self.upper+=1
+        return api_get(endpoint,params=params)
 
 
 def collect(queue, *, now, catalog_path, batches=2, output_dir):
@@ -105,9 +149,10 @@ def collect(queue, *, now, catalog_path, batches=2, output_dir):
     if month not in str(catalog_path):
         raise ValueError("market_cache_must_be_month_scoped")
     account=api_get("account")
-    has_catalog=catalog_path.is_file()
-    anticipated=1+batches+(0 if has_catalog else 1)
-    state,sts_in_plan=_quota_state(account,anticipated)
+    cached=_read_catalog(catalog_path)
+    anticipated=1+batches+(0 if cached is not None else 1)
+    budget=RunBudget(account,anticipated)
+    state,sts_in_plan=budget.initial,budget.sts
     if sts_in_plan:
         # Explicit user preference was Superbet + STS. STS requires a separate
         # provider validation before accepting new bookmaker data.
@@ -118,10 +163,11 @@ def collect(queue, *, now, catalog_path, batches=2, output_dir):
     print("QUOTA_USED_BEFORE="+str(state["request_count"]))
     print("QUOTA_REMAINING_AFTER_RESERVE="+str(state["remaining_before_reserve"]))
     print("BILLABLE_RUN_MAX="+str(anticipated))
-    catalog,was_refreshed=_cache_catalog(catalog_path)
+    was_refreshed=cached is None
+    catalog=_refresh_catalog(catalog_path,budget.billed) if was_refreshed else cached
     time.sleep(1.1)
     end=stamp+timedelta(days=7)
-    raw_fixtures=api_get("fixtures",params={
+    raw_fixtures=budget.billed("fixtures",params={
         "sportId":SPORT_ID,"from":stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "to":end.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "statusId":0,"hasOdds":"true",
@@ -146,10 +192,8 @@ def collect(queue, *, now, catalog_path, batches=2, output_dir):
         if not group: continue
         # Recheck real account quota before EACH billed call and never retry
         # without operator action. Another consumer could use the shared plan.
-        check=api_get("account")
-        _quota_state(check,1)
         time.sleep(1.1)
-        raw=api_get("odds-by-tournaments",params={
+        raw=budget.billed("odds-by-tournaments",params={
             "tournamentIds":",".join(str(x) for x in group),
             "bookmaker":POLISH_BOOK,"language":"en","verbosity":3})
         request_log.append({"endpoint":"odds-by-tournaments","calls":1,
@@ -181,6 +225,8 @@ def collect(queue, *, now, catalog_path, batches=2, output_dir):
         print("BATCH_"+str(1+pos//3)+"_FIXTURES="+str(len(fixtures)))
     if len({x["fixture_id"] for x in all_snapshots})!=len(all_snapshots):
         raise ValueError("duplicate_batch_fixture")
+    if budget.spent!=sum(x["calls"] for x in request_log):
+        raise RuntimeError("billable_request_accounting_mismatch")
     results={"schema":"github-models-oddspapi-poland-collection-v1",
              "provider":"OddsPapi","bookmakers":[POLISH_BOOK],
              "sts_status":"not_in_account" if not sts_in_plan else "not_validated",

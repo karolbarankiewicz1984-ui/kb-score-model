@@ -1,7 +1,7 @@
 name: OddsPapi all-markets adapter offline regression
 on:
   push:
-    branches: [codex/oddspapi-odds-layer]
+    branches: [codex/oddspapi-odds-layer, fix/oddspapi-hard-quota-20261215]
     paths:
       - 'github_models/oddspapi_market.py'
       - 'github_models/oddspapi_integration.py'
