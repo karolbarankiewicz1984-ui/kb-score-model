@@ -29,7 +29,7 @@ jobs:
       MM_SPLIT_MODE: ${{ vars.MM_SPLIT_ENABLED }}
       EXPECTED_WARSAW_DAY: ${{ inputs.expected_warsaw_day }}
       EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - name: Reject stale external ABC dispatch before provider access
@@ -52,10 +52,20 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install isolated dependencies
+        shell: bash
         run: |
+          set -euo pipefail
           python -m pip install -r github_models/requirements.txt
-          sudo apt-get update
-          sudo apt-get install -y fonts-dejavu-core
+          font_dir=/usr/share/fonts/truetype/dejavu
+          if ! test -s "$font_dir/DejaVuSans.ttf" || ! test -s "$font_dir/DejaVuSans-Bold.ttf"; then
+            # Only signed Ubuntu sources; unrelated vendor repos must not block PDFs.
+            test -r /etc/apt/sources.list.d/ubuntu.sources
+            apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+            sudo apt-get "${apt_opts[@]}" update
+            sudo apt-get "${apt_opts[@]}" install -y fonts-dejavu-core
+          fi
+          test -s "$font_dir/DejaVuSans.ttf"
+          test -s "$font_dir/DejaVuSans-Bold.ttf"
       - name: Checkout pipeline controls at the workflow revision
         uses: actions/checkout@v4
         with:

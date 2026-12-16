@@ -207,7 +207,8 @@ class CurrentCycle(unittest.TestCase):
         render = y.index("Install report generator")
         self.assertLess(select, reserve)
         self.assertLess(reserve, collect)
-        self.assertLess(collect, render)
+        self.assertLess(select, render)
+        self.assertLess(render, reserve)  # PDF preflight before consuming quota
         self.assertIn('--attempt "${TRIGGER_ATTEMPT:?}"', y[select:reserve])
         self.assertLess(y.index("--check-queue", reserve), y.index("tools.mm_paid_claim", reserve))
         self.assertLess(y.index("--check-queue", collect), y.index("github_models.oddspapi_collect", collect))

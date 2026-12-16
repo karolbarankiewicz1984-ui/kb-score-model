@@ -26,7 +26,7 @@ jobs:
     concurrency:
       group: mm-split-audit-${{ inputs.source_run || github.event.workflow_run.id }}-${{ inputs.source_attempt || github.event.workflow_run.run_attempt }}
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Verify successful source run and attempt
@@ -204,8 +204,16 @@ jobs:
 
       - run: |
           python -m pip install -r engine/github_models/requirements.txt
-          sudo apt-get update
-          sudo apt-get install -y fonts-dejavu-core
+          font_dir=/usr/share/fonts/truetype/dejavu
+          if ! test -s "$font_dir/DejaVuSans.ttf" || ! test -s "$font_dir/DejaVuSans-Bold.ttf"; then
+            # Only signed Ubuntu sources; unrelated vendor repos must not block PDFs.
+            test -r /etc/apt/sources.list.d/ubuntu.sources
+            apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+            sudo apt-get "${apt_opts[@]}" update
+            sudo apt-get "${apt_opts[@]}" install -y fonts-dejavu-core
+          fi
+          test -s "$font_dir/DejaVuSans.ttf"
+          test -s "$font_dir/DejaVuSans-Bold.ttf"
           mkdir -p engine/data/github_models
           cp handoff/verified_results.json handoff/verified_events.json engine/data/github_models/
       - run: |
