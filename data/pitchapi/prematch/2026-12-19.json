@@ -1,7 +1,7 @@
 {
   "schema": "pitchapi-prematch-context-v1",
   "target_date": "2026-12-19",
-  "snapshot_utc": "2026-12-16T15:23:59.278589+00:00",
+  "snapshot_utc": "2026-12-16T23:27:02.197449+00:00",
   "source": "PitchAPI",
   "available_upcoming": 135,
   "fixtures_collected": 80,
@@ -6413,16 +6413,22 @@
         "complete_samples": 5,
         "requested_samples": 5,
         "data_quality": "sufficient",
-        "mean_xg_for": 1.186,
-        "mean_xg_against": 1.226,
+        "mean_xg_for": 1.152,
+        "mean_xg_against": 1.092,
         "source_match_ids": [
+          "m_2vCjBn",
           "m_1VtvBI",
           "m_0Nko8Q",
           "m_3WaOic",
-          "m_0DUFlH",
-          "m_4Dj8mk"
+          "m_0DUFlH"
         ],
         "samples": [
+          {
+            "match_id": "m_2vCjBn",
+            "kickoff_utc": "2026-12-16T16:00:00Z",
+            "xg_for": 0.99,
+            "xg_against": 0.88
+          },
           {
             "match_id": "m_1VtvBI",
             "kickoff_utc": "2026-12-05T13:30:00Z",
@@ -6446,12 +6452,6 @@
             "kickoff_utc": "2026-10-17T13:30:00Z",
             "xg_for": 0.87,
             "xg_against": 1.12
-          },
-          {
-            "match_id": "m_4Dj8mk",
-            "kickoff_utc": "2026-09-20T13:00:00Z",
-            "xg_for": 1.16,
-            "xg_against": 1.55
           }
         ]
       },
