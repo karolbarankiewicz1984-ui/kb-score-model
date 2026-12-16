@@ -24,7 +24,7 @@ jobs:
       (github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.head_repository.full_name == github.repository))
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - name: Checkout pinned, independently tested OddsPapi research implementation
@@ -72,6 +72,23 @@ jobs:
         with:
           path: research_cache
           key: oddspapi-v4-soccer-catalog-${{ steps.month.outputs.value }}
+      - name: Install report generator
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install reportlab
+          font_dir=/usr/share/fonts/truetype/dejavu
+          if ! test -s "$font_dir/DejaVuSans.ttf" || ! test -s "$font_dir/DejaVuSans-Bold.ttf" || ! command -v pdfinfo >/dev/null || ! command -v pdftotext >/dev/null; then
+            # Only signed Ubuntu sources; unrelated vendor repos must not block PDFs.
+            test -r /etc/apt/sources.list.d/ubuntu.sources
+            apt_opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+            sudo apt-get "${apt_opts[@]}" update
+            sudo apt-get "${apt_opts[@]}" install -y fonts-dejavu-core poppler-utils
+          fi
+          test -s "$font_dir/DejaVuSans.ttf"
+          test -s "$font_dir/DejaVuSans-Bold.ttf"
+          command -v pdfinfo >/dev/null
+          command -v pdftotext >/dev/null
       - name: Recheck the window and reserve one provider attempt for the Warsaw day
         env:
           GH_TOKEN: ${{ github.token }}
@@ -97,11 +114,6 @@ jobs:
             --catalog-cache "research_cache/${{ steps.month.outputs.value }}/markets.json" \
             --batches 3 \
             --output-dir reports/oddspapi_daily
-      - name: Install report generator
-        run: |
-          python -m pip install reportlab
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq fonts-dejavu-core poppler-utils
       - name: Compare exact markets against original frozen forecasts
         shell: bash
         run: |
