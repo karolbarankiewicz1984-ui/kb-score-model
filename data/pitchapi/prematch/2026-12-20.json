@@ -1,7 +1,7 @@
 {
   "schema": "pitchapi-prematch-context-v1",
   "target_date": "2026-12-20",
-  "snapshot_utc": "2026-12-16T23:28:47.569081+00:00",
+  "snapshot_utc": "2026-12-17T10:59:49.804250+00:00",
   "source": "PitchAPI",
   "available_upcoming": 74,
   "fixtures_collected": 74,
@@ -3234,107 +3234,6 @@
       "both_sides_sufficient": true
     },
     {
-      "pitch_match_id": "m_3yKCXM",
-      "league": "Thai League 1",
-      "league_id": "l_3hW1NO",
-      "home": "Ratchaburi FC",
-      "away": "Pattani FC",
-      "kickoff_utc": "2026-12-20T11:30:00Z",
-      "home_recent": {
-        "complete_samples": 5,
-        "requested_samples": 5,
-        "data_quality": "sufficient",
-        "mean_xg_for": 1.982,
-        "mean_xg_against": 0.998,
-        "source_match_ids": [
-          "m_1OyTlO",
-          "m_2jVk5U",
-          "m_0RQUT7",
-          "m_0Y5U1h",
-          "m_356UhK"
-        ],
-        "samples": [
-          {
-            "match_id": "m_1OyTlO",
-            "kickoff_utc": "2026-12-12T12:00:00Z",
-            "xg_for": 1.79,
-            "xg_against": 0.47
-          },
-          {
-            "match_id": "m_2jVk5U",
-            "kickoff_utc": "2026-12-06T11:30:00Z",
-            "xg_for": 1.83,
-            "xg_against": 2.23
-          },
-          {
-            "match_id": "m_0RQUT7",
-            "kickoff_utc": "2026-11-21T12:30:00Z",
-            "xg_for": 1.62,
-            "xg_against": 0.38
-          },
-          {
-            "match_id": "m_0Y5U1h",
-            "kickoff_utc": "2026-11-08T12:00:00Z",
-            "xg_for": 1.48,
-            "xg_against": 0.8
-          },
-          {
-            "match_id": "m_356UhK",
-            "kickoff_utc": "2026-10-30T12:30:00Z",
-            "xg_for": 3.19,
-            "xg_against": 1.11
-          }
-        ]
-      },
-      "away_recent": {
-        "complete_samples": 5,
-        "requested_samples": 5,
-        "data_quality": "sufficient",
-        "mean_xg_for": 0.97,
-        "mean_xg_against": 1.764,
-        "source_match_ids": [
-          "m_3b3I5p",
-          "m_15ZBoX",
-          "m_193og1",
-          "m_4Cveqt",
-          "m_0QyUwZ"
-        ],
-        "samples": [
-          {
-            "match_id": "m_3b3I5p",
-            "kickoff_utc": "2026-12-13T11:00:00Z",
-            "xg_for": 1.57,
-            "xg_against": 0.69
-          },
-          {
-            "match_id": "m_15ZBoX",
-            "kickoff_utc": "2026-12-05T12:00:00Z",
-            "xg_for": 0.32,
-            "xg_against": 2.96
-          },
-          {
-            "match_id": "m_193og1",
-            "kickoff_utc": "2026-11-28T11:00:00Z",
-            "xg_for": 0.58,
-            "xg_against": 1.74
-          },
-          {
-            "match_id": "m_4Cveqt",
-            "kickoff_utc": "2026-11-21T11:00:00Z",
-            "xg_for": 1.96,
-            "xg_against": 2.55
-          },
-          {
-            "match_id": "m_0QyUwZ",
-            "kickoff_utc": "2026-11-07T12:00:00Z",
-            "xg_for": 0.42,
-            "xg_against": 0.88
-          }
-        ]
-      },
-      "both_sides_sufficient": true
-    },
-    {
       "pitch_match_id": "m_3yz3Qn",
       "league": "Indian Super League",
       "league_id": "l_1qpFVw",
@@ -3531,6 +3430,107 @@
             "kickoff_utc": "2026-11-08T16:00:00Z",
             "xg_for": 2.21,
             "xg_against": 1.6
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
+      "pitch_match_id": "m_3yKCXM",
+      "league": "Thai League 1",
+      "league_id": "l_3hW1NO",
+      "home": "Ratchaburi FC",
+      "away": "Pattani FC",
+      "kickoff_utc": "2026-12-20T12:00:00Z",
+      "home_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.982,
+        "mean_xg_against": 0.998,
+        "source_match_ids": [
+          "m_1OyTlO",
+          "m_2jVk5U",
+          "m_0RQUT7",
+          "m_0Y5U1h",
+          "m_356UhK"
+        ],
+        "samples": [
+          {
+            "match_id": "m_1OyTlO",
+            "kickoff_utc": "2026-12-12T12:00:00Z",
+            "xg_for": 1.79,
+            "xg_against": 0.47
+          },
+          {
+            "match_id": "m_2jVk5U",
+            "kickoff_utc": "2026-12-06T11:30:00Z",
+            "xg_for": 1.83,
+            "xg_against": 2.23
+          },
+          {
+            "match_id": "m_0RQUT7",
+            "kickoff_utc": "2026-11-21T12:30:00Z",
+            "xg_for": 1.62,
+            "xg_against": 0.38
+          },
+          {
+            "match_id": "m_0Y5U1h",
+            "kickoff_utc": "2026-11-08T12:00:00Z",
+            "xg_for": 1.48,
+            "xg_against": 0.8
+          },
+          {
+            "match_id": "m_356UhK",
+            "kickoff_utc": "2026-10-30T12:30:00Z",
+            "xg_for": 3.19,
+            "xg_against": 1.11
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 0.97,
+        "mean_xg_against": 1.764,
+        "source_match_ids": [
+          "m_3b3I5p",
+          "m_15ZBoX",
+          "m_193og1",
+          "m_4Cveqt",
+          "m_0QyUwZ"
+        ],
+        "samples": [
+          {
+            "match_id": "m_3b3I5p",
+            "kickoff_utc": "2026-12-13T11:00:00Z",
+            "xg_for": 1.57,
+            "xg_against": 0.69
+          },
+          {
+            "match_id": "m_15ZBoX",
+            "kickoff_utc": "2026-12-05T12:00:00Z",
+            "xg_for": 0.32,
+            "xg_against": 2.96
+          },
+          {
+            "match_id": "m_193og1",
+            "kickoff_utc": "2026-11-28T11:00:00Z",
+            "xg_for": 0.58,
+            "xg_against": 1.74
+          },
+          {
+            "match_id": "m_4Cveqt",
+            "kickoff_utc": "2026-11-21T11:00:00Z",
+            "xg_for": 1.96,
+            "xg_against": 2.55
+          },
+          {
+            "match_id": "m_0QyUwZ",
+            "kickoff_utc": "2026-11-07T12:00:00Z",
+            "xg_for": 0.42,
+            "xg_against": 0.88
           }
         ]
       },
