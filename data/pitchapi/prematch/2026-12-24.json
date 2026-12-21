@@ -1,0 +1,702 @@
+{
+  "schema": "pitchapi-prematch-context-v1",
+  "target_date": "2026-12-24",
+  "snapshot_utc": "2026-12-21T11:46:51.970348+00:00",
+  "source": "PitchAPI",
+  "available_upcoming": 7,
+  "fixtures_collected": 7,
+  "fixtures_with_both_sides_sufficient": 7,
+  "league_errors": [],
+  "fixtures": [
+    {
+      "pitch_match_id": "m_0T9bIL",
+      "league": "Premier League",
+      "league_id": "l_46aZMC",
+      "home": "Al Ittihad Alexandria",
+      "away": "ZED FC",
+      "kickoff_utc": "2026-12-24T15:00:00Z",
+      "home_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 0.8,
+        "mean_xg_against": 1.364,
+        "source_match_ids": [
+          "m_2G0VIn",
+          "m_29efyO",
+          "m_4OQX71",
+          "m_3ITrwJ",
+          "m_23gces"
+        ],
+        "samples": [
+          {
+            "match_id": "m_2G0VIn",
+            "kickoff_utc": "2026-12-15T18:00:00Z",
+            "xg_for": 0.85,
+            "xg_against": 1.23
+          },
+          {
+            "match_id": "m_29efyO",
+            "kickoff_utc": "2026-12-08T18:00:00Z",
+            "xg_for": 0.5,
+            "xg_against": 2.32
+          },
+          {
+            "match_id": "m_4OQX71",
+            "kickoff_utc": "2026-11-23T15:00:00Z",
+            "xg_for": 0.48,
+            "xg_against": 1.53
+          },
+          {
+            "match_id": "m_3ITrwJ",
+            "kickoff_utc": "2026-10-30T18:00:00Z",
+            "xg_for": 1.23,
+            "xg_against": 0.53
+          },
+          {
+            "match_id": "m_23gces",
+            "kickoff_utc": "2026-10-21T14:00:00Z",
+            "xg_for": 0.94,
+            "xg_against": 1.21
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.52,
+        "mean_xg_against": 1.022,
+        "source_match_ids": [
+          "m_0m4BLJ",
+          "m_15ya0k",
+          "m_3xgGkY",
+          "m_3TT4dL",
+          "m_4Zvf0J"
+        ],
+        "samples": [
+          {
+            "match_id": "m_0m4BLJ",
+            "kickoff_utc": "2026-12-14T15:00:00Z",
+            "xg_for": 3.13,
+            "xg_against": 0.46
+          },
+          {
+            "match_id": "m_15ya0k",
+            "kickoff_utc": "2026-12-10T15:00:00Z",
+            "xg_for": 1.35,
+            "xg_against": 1.04
+          },
+          {
+            "match_id": "m_3xgGkY",
+            "kickoff_utc": "2026-11-24T15:00:00Z",
+            "xg_for": 0.56,
+            "xg_against": 1.51
+          },
+          {
+            "match_id": "m_3TT4dL",
+            "kickoff_utc": "2026-10-31T18:00:00Z",
+            "xg_for": 1.64,
+            "xg_against": 1.1
+          },
+          {
+            "match_id": "m_4Zvf0J",
+            "kickoff_utc": "2026-10-20T14:00:00Z",
+            "xg_for": 0.92,
+            "xg_against": 1.0
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
+      "pitch_match_id": "m_2lxSE2",
+      "league": "Premier League",
+      "league_id": "l_46aZMC",
+      "home": "Suez Petrojet",
+      "away": "Modern Sport FC",
+      "kickoff_utc": "2026-12-24T18:00:00Z",
+      "home_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 0.578,
+        "mean_xg_against": 1.918,
+        "source_match_ids": [
+          "m_0m4BLJ",
+          "m_0Xu0oS",
+          "m_0PgFgR",
+          "m_33g6GO",
+          "m_0LXtpH"
+        ],
+        "samples": [
+          {
+            "match_id": "m_0m4BLJ",
+            "kickoff_utc": "2026-12-14T15:00:00Z",
+            "xg_for": 0.46,
+            "xg_against": 3.13
+          },
+          {
+            "match_id": "m_0Xu0oS",
+            "kickoff_utc": "2026-12-10T15:00:00Z",
+            "xg_for": 0.56,
+            "xg_against": 1.02
+          },
+          {
+            "match_id": "m_0PgFgR",
+            "kickoff_utc": "2026-11-25T18:00:00Z",
+            "xg_for": 0.78,
+            "xg_against": 1.7
+          },
+          {
+            "match_id": "m_33g6GO",
+            "kickoff_utc": "2026-10-31T18:00:00Z",
+            "xg_for": 0.46,
+            "xg_against": 1.7
+          },
+          {
+            "match_id": "m_0LXtpH",
+            "kickoff_utc": "2026-10-21T17:00:00Z",
+            "xg_for": 0.63,
+            "xg_against": 2.04
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.27,
+        "mean_xg_against": 0.784,
+        "source_match_ids": [
+          "m_3OGI9t",
+          "m_1ZhlrD",
+          "m_1eqnVH",
+          "m_49NBWd",
+          "m_4Zvf0J"
+        ],
+        "samples": [
+          {
+            "match_id": "m_3OGI9t",
+            "kickoff_utc": "2026-12-16T15:00:00Z",
+            "xg_for": 2.38,
+            "xg_against": 0.6
+          },
+          {
+            "match_id": "m_1ZhlrD",
+            "kickoff_utc": "2026-12-09T18:00:00Z",
+            "xg_for": 1.31,
+            "xg_against": 0.72
+          },
+          {
+            "match_id": "m_1eqnVH",
+            "kickoff_utc": "2026-11-25T15:00:00Z",
+            "xg_for": 0.32,
+            "xg_against": 0.76
+          },
+          {
+            "match_id": "m_49NBWd",
+            "kickoff_utc": "2026-10-29T14:00:00Z",
+            "xg_for": 1.34,
+            "xg_against": 0.92
+          },
+          {
+            "match_id": "m_4Zvf0J",
+            "kickoff_utc": "2026-10-20T14:00:00Z",
+            "xg_for": 1.0,
+            "xg_against": 0.92
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
+      "pitch_match_id": "m_41OFPd",
+      "league": "Premier League",
+      "league_id": "l_46aZMC",
+      "home": "Ceramica Cleopatra",
+      "away": "Al Ahly SC",
+      "kickoff_utc": "2026-12-24T18:00:00Z",
+      "home_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.082,
+        "mean_xg_against": 0.954,
+        "source_match_ids": [
+          "m_24jr4b",
+          "m_0XSwMA",
+          "m_0LCKvY",
+          "m_3TT4dL",
+          "m_0LXtpH"
+        ],
+        "samples": [
+          {
+            "match_id": "m_24jr4b",
+            "kickoff_utc": "2026-12-15T18:00:00Z",
+            "xg_for": 0.81,
+            "xg_against": 1.16
+          },
+          {
+            "match_id": "m_0XSwMA",
+            "kickoff_utc": "2026-12-08T18:00:00Z",
+            "xg_for": 0.69,
+            "xg_against": 0.91
+          },
+          {
+            "match_id": "m_0LCKvY",
+            "kickoff_utc": "2026-11-25T18:00:00Z",
+            "xg_for": 0.77,
+            "xg_against": 0.43
+          },
+          {
+            "match_id": "m_3TT4dL",
+            "kickoff_utc": "2026-10-31T18:00:00Z",
+            "xg_for": 1.1,
+            "xg_against": 1.64
+          },
+          {
+            "match_id": "m_0LXtpH",
+            "kickoff_utc": "2026-10-21T17:00:00Z",
+            "xg_for": 2.04,
+            "xg_against": 0.63
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.31,
+        "mean_xg_against": 0.788,
+        "source_match_ids": [
+          "m_3LIXEe",
+          "m_0J6Tvt",
+          "m_48VFsG",
+          "m_49NBWd",
+          "m_1inyoQ"
+        ],
+        "samples": [
+          {
+            "match_id": "m_3LIXEe",
+            "kickoff_utc": "2026-12-14T18:00:00Z",
+            "xg_for": 2.49,
+            "xg_against": 0.6
+          },
+          {
+            "match_id": "m_0J6Tvt",
+            "kickoff_utc": "2026-12-10T18:00:00Z",
+            "xg_for": 1.14,
+            "xg_against": 0.39
+          },
+          {
+            "match_id": "m_48VFsG",
+            "kickoff_utc": "2026-11-23T18:00:00Z",
+            "xg_for": 1.03,
+            "xg_against": 1.2
+          },
+          {
+            "match_id": "m_49NBWd",
+            "kickoff_utc": "2026-10-29T14:00:00Z",
+            "xg_for": 0.92,
+            "xg_against": 1.34
+          },
+          {
+            "match_id": "m_1inyoQ",
+            "kickoff_utc": "2026-10-21T17:00:00Z",
+            "xg_for": 0.97,
+            "xg_against": 0.41
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
+      "pitch_match_id": "m_05wJbY",
+      "league": "Thai League 1",
+      "league_id": "l_3hW1NO",
+      "home": "Pattani FC",
+      "away": "Chonburi FC",
+      "kickoff_utc": "2026-12-24T11:00:00Z",
+      "home_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 0.988,
+        "mean_xg_against": 2.136,
+        "source_match_ids": [
+          "m_3yKCXM",
+          "m_3b3I5p",
+          "m_15ZBoX",
+          "m_193og1",
+          "m_4Cveqt"
+        ],
+        "samples": [
+          {
+            "match_id": "m_3yKCXM",
+            "kickoff_utc": "2026-12-20T12:00:00Z",
+            "xg_for": 0.51,
+            "xg_against": 2.74
+          },
+          {
+            "match_id": "m_3b3I5p",
+            "kickoff_utc": "2026-12-13T11:00:00Z",
+            "xg_for": 1.57,
+            "xg_against": 0.69
+          },
+          {
+            "match_id": "m_15ZBoX",
+            "kickoff_utc": "2026-12-05T12:00:00Z",
+            "xg_for": 0.32,
+            "xg_against": 2.96
+          },
+          {
+            "match_id": "m_193og1",
+            "kickoff_utc": "2026-11-28T11:00:00Z",
+            "xg_for": 0.58,
+            "xg_against": 1.74
+          },
+          {
+            "match_id": "m_4Cveqt",
+            "kickoff_utc": "2026-11-21T11:00:00Z",
+            "xg_for": 1.96,
+            "xg_against": 2.55
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.562,
+        "mean_xg_against": 1.608,
+        "source_match_ids": [
+          "m_1UXQVi",
+          "m_30OHGd",
+          "m_4ZchNd",
+          "m_2cAv7t",
+          "m_0a5jc8"
+        ],
+        "samples": [
+          {
+            "match_id": "m_1UXQVi",
+            "kickoff_utc": "2026-12-20T11:00:00Z",
+            "xg_for": 1.46,
+            "xg_against": 1.59
+          },
+          {
+            "match_id": "m_30OHGd",
+            "kickoff_utc": "2026-12-13T11:00:00Z",
+            "xg_for": 0.49,
+            "xg_against": 1.06
+          },
+          {
+            "match_id": "m_4ZchNd",
+            "kickoff_utc": "2026-12-05T11:00:00Z",
+            "xg_for": 2.58,
+            "xg_against": 1.2
+          },
+          {
+            "match_id": "m_2cAv7t",
+            "kickoff_utc": "2026-11-28T12:30:00Z",
+            "xg_for": 0.64,
+            "xg_against": 2.95
+          },
+          {
+            "match_id": "m_0a5jc8",
+            "kickoff_utc": "2026-11-21T11:30:00Z",
+            "xg_for": 2.64,
+            "xg_against": 1.24
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
+      "pitch_match_id": "m_39uteL",
+      "league": "Thai League 1",
+      "league_id": "l_3hW1NO",
+      "home": "Lamphun Warrior",
+      "away": "Ratchaburi FC",
+      "kickoff_utc": "2026-12-24T12:00:00Z",
+      "home_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.294,
+        "mean_xg_against": 2.258,
+        "source_match_ids": [
+          "m_2Z3ItC",
+          "m_0PvOaN",
+          "m_3v5Xdb",
+          "m_2cAv7t",
+          "m_36Gb0g"
+        ],
+        "samples": [
+          {
+            "match_id": "m_2Z3ItC",
+            "kickoff_utc": "2026-12-20T11:00:00Z",
+            "xg_for": 0.48,
+            "xg_against": 2.95
+          },
+          {
+            "match_id": "m_0PvOaN",
+            "kickoff_utc": "2026-12-12T11:00:00Z",
+            "xg_for": 1.52,
+            "xg_against": 2.52
+          },
+          {
+            "match_id": "m_3v5Xdb",
+            "kickoff_utc": "2026-12-05T11:30:00Z",
+            "xg_for": 0.94,
+            "xg_against": 2.39
+          },
+          {
+            "match_id": "m_2cAv7t",
+            "kickoff_utc": "2026-11-28T12:30:00Z",
+            "xg_for": 2.95,
+            "xg_against": 0.64
+          },
+          {
+            "match_id": "m_36Gb0g",
+            "kickoff_utc": "2026-11-22T11:30:00Z",
+            "xg_for": 0.58,
+            "xg_against": 2.79
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.892,
+        "mean_xg_against": 0.878,
+        "source_match_ids": [
+          "m_3yKCXM",
+          "m_1OyTlO",
+          "m_2jVk5U",
+          "m_0RQUT7",
+          "m_0Y5U1h"
+        ],
+        "samples": [
+          {
+            "match_id": "m_3yKCXM",
+            "kickoff_utc": "2026-12-20T12:00:00Z",
+            "xg_for": 2.74,
+            "xg_against": 0.51
+          },
+          {
+            "match_id": "m_1OyTlO",
+            "kickoff_utc": "2026-12-12T12:00:00Z",
+            "xg_for": 1.79,
+            "xg_against": 0.47
+          },
+          {
+            "match_id": "m_2jVk5U",
+            "kickoff_utc": "2026-12-06T11:30:00Z",
+            "xg_for": 1.83,
+            "xg_against": 2.23
+          },
+          {
+            "match_id": "m_0RQUT7",
+            "kickoff_utc": "2026-11-21T12:30:00Z",
+            "xg_for": 1.62,
+            "xg_against": 0.38
+          },
+          {
+            "match_id": "m_0Y5U1h",
+            "kickoff_utc": "2026-11-08T12:00:00Z",
+            "xg_for": 1.48,
+            "xg_against": 0.8
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
+      "pitch_match_id": "m_3VyJ3x",
+      "league": "Pro League",
+      "league_id": "l_0aEfof",
+      "home": "Al Nasr",
+      "away": "Khorfakkan",
+      "kickoff_utc": "2026-12-24T12:50:00Z",
+      "home_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.85,
+        "mean_xg_against": 0.934,
+        "source_match_ids": [
+          "m_3CyJ3u",
+          "m_31CFnD",
+          "m_2guZG1",
+          "m_2zYiEc",
+          "m_0oErky"
+        ],
+        "samples": [
+          {
+            "match_id": "m_3CyJ3u",
+            "kickoff_utc": "2026-12-13T15:30:00Z",
+            "xg_for": 1.95,
+            "xg_against": 0.69
+          },
+          {
+            "match_id": "m_31CFnD",
+            "kickoff_utc": "2026-12-04T15:25:00Z",
+            "xg_for": 1.43,
+            "xg_against": 0.6
+          },
+          {
+            "match_id": "m_2guZG1",
+            "kickoff_utc": "2026-11-21T12:45:00Z",
+            "xg_for": 1.87,
+            "xg_against": 1.77
+          },
+          {
+            "match_id": "m_2zYiEc",
+            "kickoff_utc": "2026-11-08T12:55:00Z",
+            "xg_for": 1.83,
+            "xg_against": 0.92
+          },
+          {
+            "match_id": "m_0oErky",
+            "kickoff_utc": "2026-10-17T13:05:00Z",
+            "xg_for": 2.17,
+            "xg_against": 0.69
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 4,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 0.855,
+        "mean_xg_against": 1.71,
+        "source_match_ids": [
+          "m_39lld5",
+          "m_25m44l",
+          "m_3Yl1z9",
+          "m_291oLn"
+        ],
+        "samples": [
+          {
+            "match_id": "m_39lld5",
+            "kickoff_utc": "2026-12-05T15:25:00Z",
+            "xg_for": 0.87,
+            "xg_against": 0.83
+          },
+          {
+            "match_id": "m_25m44l",
+            "kickoff_utc": "2026-11-21T12:45:00Z",
+            "xg_for": 0.35,
+            "xg_against": 2.57
+          },
+          {
+            "match_id": "m_3Yl1z9",
+            "kickoff_utc": "2026-11-07T15:30:00Z",
+            "xg_for": 1.18,
+            "xg_against": 1.18
+          },
+          {
+            "match_id": "m_291oLn",
+            "kickoff_utc": "2026-10-18T13:05:00Z",
+            "xg_for": 1.02,
+            "xg_against": 2.26
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    },
+    {
+      "pitch_match_id": "m_1oagbB",
+      "league": "Pro League",
+      "league_id": "l_0aEfof",
+      "home": "Sharjah",
+      "away": "Al Ain",
+      "kickoff_utc": "2026-12-24T15:35:00Z",
+      "home_recent": {
+        "complete_samples": 3,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 0.96,
+        "mean_xg_against": 1.407,
+        "source_match_ids": [
+          "m_13mghO",
+          "m_39lld5",
+          "m_0jHB3f"
+        ],
+        "samples": [
+          {
+            "match_id": "m_13mghO",
+            "kickoff_utc": "2026-12-12T15:30:00Z",
+            "xg_for": 0.84,
+            "xg_against": 2.62
+          },
+          {
+            "match_id": "m_39lld5",
+            "kickoff_utc": "2026-12-05T15:25:00Z",
+            "xg_for": 0.83,
+            "xg_against": 0.87
+          },
+          {
+            "match_id": "m_0jHB3f",
+            "kickoff_utc": "2026-11-20T12:45:00Z",
+            "xg_for": 1.21,
+            "xg_against": 0.73
+          }
+        ]
+      },
+      "away_recent": {
+        "complete_samples": 5,
+        "requested_samples": 5,
+        "data_quality": "sufficient",
+        "mean_xg_for": 1.64,
+        "mean_xg_against": 1.172,
+        "source_match_ids": [
+          "m_0p1mcE",
+          "m_3vdcDA",
+          "m_0gjLMN",
+          "m_0Bsq2O",
+          "m_23tKja"
+        ],
+        "samples": [
+          {
+            "match_id": "m_0p1mcE",
+            "kickoff_utc": "2026-12-12T12:45:00Z",
+            "xg_for": 2.23,
+            "xg_against": 0.86
+          },
+          {
+            "match_id": "m_3vdcDA",
+            "kickoff_utc": "2026-12-03T15:25:00Z",
+            "xg_for": 1.01,
+            "xg_against": 0.6
+          },
+          {
+            "match_id": "m_0gjLMN",
+            "kickoff_utc": "2026-11-19T15:25:00Z",
+            "xg_for": 1.83,
+            "xg_against": 0.37
+          },
+          {
+            "match_id": "m_0Bsq2O",
+            "kickoff_utc": "2026-11-08T15:30:00Z",
+            "xg_for": 0.89,
+            "xg_against": 0.99
+          },
+          {
+            "match_id": "m_23tKja",
+            "kickoff_utc": "2026-10-17T15:45:00Z",
+            "xg_for": 2.24,
+            "xg_against": 3.04
+          }
+        ]
+      },
+      "both_sides_sufficient": true
+    }
+  ],
+  "model_effect": "NONE",
+  "kb_n_effect": 0,
+  "dev_n_effect": 0,
+  "important": "Historic xG averages, not predicted goals or betting probabilities. Only fixtures played BEFORE snapshot enter samples."
+}
