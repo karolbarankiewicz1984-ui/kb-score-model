@@ -1,0 +1,79 @@
+{
+  "schema": "pitchapi-postmatch-xg-v1",
+  "date": "2026-12-25",
+  "observed_at_utc": "2026-12-26T11:19:10.172530+00:00",
+  "source": "PitchAPI",
+  "fixtures_available": 2,
+  "matches_collected": 2,
+  "match_limit": 75,
+  "matches_with_complete_xg": 2,
+  "rows": [
+    {
+      "pitch_match_id": "m_2UHe58",
+      "date": null,
+      "kickoff_utc": "2026-12-25T12:50:00Z",
+      "league": "Pro League",
+      "league_id": "l_0aEfof",
+      "home": "Al Jazira",
+      "away": "Al Dhafra",
+      "home_team_id": "t_1TNOYL",
+      "away_team_id": "t_32XG1M",
+      "goals_home": 2,
+      "goals_away": 0,
+      "status": "finished",
+      "xg_home": {
+        "shot_count": 30,
+        "shots_with_xg": 30,
+        "xg": 2.36,
+        "xg_complete": true,
+        "xgot": 1.3,
+        "shots_with_xgot": 30
+      },
+      "xg_away": {
+        "shot_count": 8,
+        "shots_with_xg": 8,
+        "xg": 0.21,
+        "xg_complete": true,
+        "xgot": 0.07,
+        "shots_with_xgot": 8
+      },
+      "shots_error": null
+    },
+    {
+      "pitch_match_id": "m_3EJJqa",
+      "date": null,
+      "kickoff_utc": "2026-12-25T15:35:00Z",
+      "league": "Pro League",
+      "league_id": "l_0aEfof",
+      "home": "Shabab Al Ahli",
+      "away": "Al Wahda",
+      "home_team_id": "t_2LeCEz",
+      "away_team_id": "t_3yzTAy",
+      "goals_home": 1,
+      "goals_away": 2,
+      "status": "finished",
+      "xg_home": {
+        "shot_count": 13,
+        "shots_with_xg": 13,
+        "xg": 1.76,
+        "xg_complete": true,
+        "xgot": 1.28,
+        "shots_with_xgot": 13
+      },
+      "xg_away": {
+        "shot_count": 7,
+        "shots_with_xg": 7,
+        "xg": 0.32,
+        "xg_complete": true,
+        "xgot": 0.52,
+        "shots_with_xgot": 7
+      },
+      "shots_error": null
+    }
+  ],
+  "isolation": "POSTMATCH_DATA_ONLY_NO_KB_OR_DEV_WRITES",
+  "model_effect": "NONE",
+  "kb_n_effect": 0,
+  "dev_n_effect": 0,
+  "notice": "Observed post-match xG, NOT predicted pre-match xG."
+}
