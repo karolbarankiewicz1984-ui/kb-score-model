@@ -1,0 +1,78 @@
+name: T17.2B observation only
+on:
+  workflow_run:
+    workflows: ['MULTIMODEL V2 - Superbet OddsPapi market layer (daily)']
+    types: [completed]
+    branches: [main]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  observe:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.workflow_id == 419553704 &&
+      (startsWith(github.event.workflow_run.updated_at, '2026-12-30') ||
+       startsWith(github.event.workflow_run.updated_at, '2026-12-31') ||
+       startsWith(github.event.workflow_run.updated_at, '2027-01-01') ||
+       startsWith(github.event.workflow_run.updated_at, '2027-01-02') ||
+       startsWith(github.event.workflow_run.updated_at, '2027-01-03') ||
+       startsWith(github.event.workflow_run.updated_at, '2027-01-04') ||
+       startsWith(github.event.workflow_run.updated_at, '2027-01-05') ||
+       startsWith(github.event.workflow_run.updated_at, '2027-01-06')) &&
+      github.event.workflow_run.path == '.github/workflows/oddspapi-daily.yml'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check observation window
+        id: window
+        shell: bash
+        run: |
+          set -eu
+          if (( $(date -u +%s) >= $(date -u -d '2026-12-30T07:14:02Z' +%s) && $(date -u +%s) < $(date -u -d '2027-01-06T07:14:02Z' +%s) )); then
+            echo "active=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Read existing packet and immutable KB3 code
+        if: steps.window.outputs.active == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE/artifacts" > artifacts.json
+          jq -e '[.artifacts[]|select(.name=="oddspapi-daily" and .expired==false)]|if length==1 then .[0] else error("packet missing or ambiguous") end' artifacts.json > meta.json
+          ID=$(jq -er .id meta.json)
+          [[ "$ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > packet.zip
+          unset GH_TOKEN
+          KB=karolbarankiewicz1984-ui/kb-score-3
+          PIN=48f4c52e48e01cb8d1184f445b6f356882582368
+          HEAD=$(curl -fsSL "https://api.github.com/repos/$KB/commits/main" | jq -er .sha)
+          [[ "$HEAD" =~ ^[a-f0-9]{40}$ ]]
+          echo "$HEAD" > source-commit
+          curl -fsSL "https://raw.githubusercontent.com/$KB/$HEAD/data/forward_m0_720_eight/kb3_forward_eight.sqlite" -o m17.db
+          for P in t17_2/replay.py t17_2b/pilot.py; do
+            curl -fsSL --create-dirs "https://raw.githubusercontent.com/$KB/$PIN/research/$P" -o "research/$P"
+          done
+          echo '7f392dbbdaf8021f76473f2d34ea8607d5b7cb79419cd567f268cb1a894981b4  research/t17_2/replay.py' | sha256sum -c -
+          echo '7fcaaee54676b3320802f1791d4f0ad6c008a5cce811aacfaa80ddca710363f8  research/t17_2b/pilot.py' | sha256sum -c -
+      - name: Record actual clock without publishing picks
+        if: steps.window.outputs.active == 'yes'
+        env:
+          SOURCE: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I research/t17_2b/pilot.py --db m17.db --commit "$(cat source-commit)" --packet packet.zip --run "$SOURCE" --artifact "$(jq -er .id meta.json)" --host "$(jq -er .created_at meta.json)" --digest "$(jq -er .digest meta.json)" --out observation.json
+      - name: Store separate immutable receipt
+        if: steps.window.outputs.active == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: t172b-${{ github.event.workflow_run.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: observation.json
+          if-no-files-found: error
+          retention-days: 30
