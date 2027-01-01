@@ -1,0 +1,172 @@
+{
+  "schema": "pitchapi-postmatch-xg-v1",
+  "date": "2026-12-31",
+  "observed_at_utc": "2027-01-01T13:15:34.187643+00:00",
+  "source": "PitchAPI",
+  "fixtures_available": 5,
+  "matches_collected": 5,
+  "match_limit": 75,
+  "matches_with_complete_xg": 5,
+  "rows": [
+    {
+      "pitch_match_id": "m_3rTcyg",
+      "date": null,
+      "kickoff_utc": "2026-12-31T08:00:00Z",
+      "league": "A-League",
+      "league_id": "l_4MPd7x",
+      "home": "Central Coast Mariners",
+      "away": "Melbourne City FC",
+      "home_team_id": "t_4PgxaI",
+      "away_team_id": "t_00yBVj",
+      "goals_home": 2,
+      "goals_away": 5,
+      "status": "finished",
+      "xg_home": {
+        "shot_count": 12,
+        "shots_with_xg": 12,
+        "xg": 2.05,
+        "xg_complete": true,
+        "xgot": 2.51,
+        "shots_with_xgot": 12
+      },
+      "xg_away": {
+        "shot_count": 19,
+        "shots_with_xg": 19,
+        "xg": 3.2,
+        "xg_complete": true,
+        "xgot": 3.76,
+        "shots_with_xgot": 19
+      },
+      "shots_error": null
+    },
+    {
+      "pitch_match_id": "m_3we3BF",
+      "date": null,
+      "kickoff_utc": "2026-12-31T12:40:00Z",
+      "league": "Saudi First Division",
+      "league_id": "l_3CB6qX",
+      "home": "Damac FC",
+      "away": "Al Jabalain",
+      "home_team_id": "t_20ijfN",
+      "away_team_id": "t_0WVBwV",
+      "goals_home": 2,
+      "goals_away": 1,
+      "status": "finished",
+      "xg_home": {
+        "shot_count": 19,
+        "shots_with_xg": 19,
+        "xg": 2.46,
+        "xg_complete": true,
+        "xgot": 0.81,
+        "shots_with_xgot": 19
+      },
+      "xg_away": {
+        "shot_count": 8,
+        "shots_with_xg": 8,
+        "xg": 0.8,
+        "xg_complete": true,
+        "xgot": 0.87,
+        "shots_with_xgot": 8
+      },
+      "shots_error": null
+    },
+    {
+      "pitch_match_id": "m_39gQ9N",
+      "date": null,
+      "kickoff_utc": "2026-12-31T13:10:00Z",
+      "league": "Saudi Pro League",
+      "league_id": "l_0Lpz1f",
+      "home": "Al-Ettifaq",
+      "away": "Al-Fayha",
+      "home_team_id": "t_3ZMZNl",
+      "away_team_id": "t_2TmqKN",
+      "goals_home": 2,
+      "goals_away": 1,
+      "status": "finished",
+      "xg_home": {
+        "shot_count": 14,
+        "shots_with_xg": 14,
+        "xg": 2.25,
+        "xg_complete": true,
+        "xgot": 1.78,
+        "shots_with_xgot": 14
+      },
+      "xg_away": {
+        "shot_count": 16,
+        "shots_with_xg": 16,
+        "xg": 1.21,
+        "xg_complete": true,
+        "xgot": 0.48,
+        "shots_with_xgot": 16
+      },
+      "shots_error": null
+    },
+    {
+      "pitch_match_id": "m_2nJT9a",
+      "date": null,
+      "kickoff_utc": "2026-12-31T15:10:00Z",
+      "league": "Saudi Pro League",
+      "league_id": "l_0Lpz1f",
+      "home": "Al Kholood",
+      "away": "Al Hazem",
+      "home_team_id": "t_1LMW5W",
+      "away_team_id": "t_47e0om",
+      "goals_home": 1,
+      "goals_away": 3,
+      "status": "finished",
+      "xg_home": {
+        "shot_count": 11,
+        "shots_with_xg": 11,
+        "xg": 2.49,
+        "xg_complete": true,
+        "xgot": 2.95,
+        "shots_with_xgot": 11
+      },
+      "xg_away": {
+        "shot_count": 12,
+        "shots_with_xg": 12,
+        "xg": 2.01,
+        "xg_complete": true,
+        "xgot": 2.66,
+        "shots_with_xgot": 12
+      },
+      "shots_error": null
+    },
+    {
+      "pitch_match_id": "m_3cy5c4",
+      "date": null,
+      "kickoff_utc": "2026-12-31T17:00:00Z",
+      "league": "Saudi Pro League",
+      "league_id": "l_0Lpz1f",
+      "home": "Al Ittihad",
+      "away": "Al-Taawoun",
+      "home_team_id": "t_4BG5Jn",
+      "away_team_id": "t_4YFW8w",
+      "goals_home": 2,
+      "goals_away": 2,
+      "status": "finished",
+      "xg_home": {
+        "shot_count": 14,
+        "shots_with_xg": 14,
+        "xg": 1.47,
+        "xg_complete": true,
+        "xgot": 2.05,
+        "shots_with_xgot": 14
+      },
+      "xg_away": {
+        "shot_count": 12,
+        "shots_with_xg": 12,
+        "xg": 0.67,
+        "xg_complete": true,
+        "xgot": 0.85,
+        "shots_with_xgot": 12
+      },
+      "shots_error": null
+    }
+  ],
+  "isolation": "POSTMATCH_DATA_ONLY_NO_KB_OR_DEV_WRITES",
+  "model_effect": "NONE",
+  "kb_n_effect": 0,
+  "dev_n_effect": 0,
+  "notice": "Observed post-match xG, NOT predicted pre-match xG."
+}
